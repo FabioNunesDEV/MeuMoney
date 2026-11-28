@@ -53,7 +53,7 @@ public sealed class LancamentosApiTestes : TesteDeApi
         Assert.Equal(-30m, Assert.Single(semConfirmar.Avisos).SaldoFinal);
         Assert.Equal(20m, await this.SaldoAsync(carteira));
 
-        var confirmado = await this.LancarAsync(Gasto(carteira, 50m) with { ConfirmarSaldoNegativo = true });
+        var confirmado = await this.LancarAsync(Gasto(carteira, 50m) with { ConfirmarSaldo = true });
         Assert.True(confirmado.Gravado);
         Assert.Equal(-30m, await this.SaldoAsync(carteira));
     }
@@ -76,7 +76,7 @@ public sealed class LancamentosApiTestes : TesteDeApi
         var aviso = Assert.Single(semConfirmar.Avisos);
         Assert.Equal((-1200m, -1000m), (aviso.SaldoFinal, aviso.SaldoMinimo));
 
-        Assert.True((await this.LancarAsync(cheque with { ConfirmarSaldoNegativo = true })).Gravado);
+        Assert.True((await this.LancarAsync(cheque with { ConfirmarSaldo = true })).Gravado);
         Assert.Contains("\"disponivel\":-200", await this.Cliente.GetStringAsync($"/api/contas/{banco}"));
     }
 
@@ -155,6 +155,21 @@ public sealed class LancamentosApiTestes : TesteDeApi
             opcoes.Operacoes.Select(o => o.Operacao));
         Assert.Equal("CHK03", opcoes.Operacoes[0].ProximoNumero);
         Assert.Equal(("Pagamento", "Depósito"), (opcoes.RotuloSaida, opcoes.RotuloEntrada));
+    }
+
+    /// <summary>Lançamento sem operação volta como 400 com a mensagem, em vez de virar gasto.</summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task Lancar_SemOperacao_Devolve400ComMensagem()
+    {
+        var carteira = await this.CriarContaAsync("Carteira", 100m);
+        var semOperacao = new { contaId = carteira, contaPaginaId = carteira, data = "2026-11-22", valor = 10m, nomeFavorecido = "Padaria", nomeCategoria = "Alimentação" };
+
+        var resposta = await this.Cliente.PostAsJsonAsync("/api/lancamentos", semOperacao, Json);
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        Assert.Equal("Informe a operação do lançamento.", (await resposta.Content.ReadFromJsonAsync<ErroDto>(Json))?.Mensagem);
+        Assert.Equal(100m, await this.SaldoAsync(carteira));
     }
 
     /// <summary>Cheque numa conta Dinheiro volta como 400 com a mensagem.</summary>

@@ -54,8 +54,9 @@ export function Inicio(props: { irParaContas: () => void; abrirConta: (id: strin
       return { tipo, nome: doTipo[0]?.nomeTipo, valor: doTipo.reduce((soma, c) => soma + c.saldo, 0) };
     })
     .filter((f) => f.valor > 0);
+  // Dívida é o saldo devedor de cartão e passivo; conta corrente negativa (no limite) não entra.
   const dividas = gerenciador.contas
-    .filter((c) => c.moeda.codigo === principal.codigo && c.saldo < 0)
+    .filter((c) => c.moeda.codigo === principal.codigo && c.representaDivida && c.saldo < 0)
     .reduce((soma, c) => soma + c.saldo, 0);
   const favoritas = gerenciador.contas.filter((c) => c.favorita);
 

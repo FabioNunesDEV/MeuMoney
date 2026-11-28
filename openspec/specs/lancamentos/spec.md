@@ -112,7 +112,7 @@ O sistema MUST recusar um lançamento nestes casos:
 - favorecido vazio;
 - categoria vazia numa operação de saída ou de entrada;
 - número com mais de 20 caracteres;
-- operação que o tipo da conta não tem (por exemplo, cheque numa conta Dinheiro);
+- operação ausente ou que o tipo da conta não tem (por exemplo, cheque numa conta Dinheiro);
 - conta encerrada ou de tipo sem movimentação.
 
 A recusa MUST vir com a mensagem do motivo. Conta encerrada MUST NOT receber lançamento novo, nem ter
@@ -125,6 +125,10 @@ lançamento alterado, movido, marcado ou excluído.
 #### Scenario: Operação de outro tipo
 - **WHEN** chega à API um cheque para uma conta Dinheiro
 - **THEN** o sistema recusa com a mensagem de que essa operação não existe nesse tipo de conta
+
+#### Scenario: Operação ausente
+- **WHEN** chega à API um lançamento sem a operação
+- **THEN** o sistema recusa com a mensagem de que a operação deve ser informada, e nada é gravado
 
 #### Scenario: Conta encerrada
 - **WHEN** o usuário abre a Movimentação de uma conta Dinheiro encerrada

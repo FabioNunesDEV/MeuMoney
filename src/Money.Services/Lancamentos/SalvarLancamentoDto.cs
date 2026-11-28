@@ -7,7 +7,7 @@ using Money.Domain.Lancamentos;
 namespace Money.Services.Lancamentos;
 
 /// <summary>Dados do formulário de lançamento, para incluir ou alterar.</summary>
-/// <param name="Operacao">Operação (a aba); não muda na alteração.</param>
+/// <param name="Operacao">Operação (a aba); obrigatória e não muda na alteração.</param>
 /// <param name="ContaId">Conta do lançamento; na transferência, a conta De.</param>
 /// <param name="ContaDestinoId">Na transferência, a conta Para; vazio nos demais.</param>
 /// <param name="Data">Data do lançamento.</param>
@@ -18,9 +18,9 @@ namespace Money.Services.Lancamentos;
 /// <param name="Memo">Observação opcional.</param>
 /// <param name="Numero">Número opcional; na transferência, fica só na ponta da conta da página.</param>
 /// <param name="ContaPaginaId">Conta da página em que o lançamento foi digitado.</param>
-/// <param name="ConfirmarSaldoNegativo">Grava mesmo que uma conta fique abaixo do saldo mínimo (ou de zero).</param>
+/// <param name="ConfirmarSaldo">Grava mesmo que uma conta fique abaixo do saldo mínimo (ou de zero).</param>
 public sealed record SalvarLancamentoDto(
-    OperacaoLancamento Operacao,
+    OperacaoLancamento? Operacao,
     Guid ContaId,
     Guid? ContaDestinoId,
     DateOnly Data,
@@ -31,4 +31,4 @@ public sealed record SalvarLancamentoDto(
     string? Memo,
     string? Numero,
     Guid ContaPaginaId,
-    bool ConfirmarSaldoNegativo);
+    bool ConfirmarSaldo);
