@@ -194,7 +194,8 @@ SHALL poder ser alterados, todos opcionais:
 - **Comentário:** texto livre de até 1.000 caracteres;
 - **Saldo mínimo:** valor na moeda da conta, positivo, zero ou negativo, com no máximo as casas
   decimais da moeda. MUST existir só nas contas Corrente e Poupança; a conta Dinheiro MUST NOT ter
-  saldo mínimo. Neste momento ele só é guardado e exibido, sem aviso nem bloqueio.
+  saldo mínimo. Ele não bloqueia lançamentos: é a referência do aviso de saldo (requisito "Confirmação
+  de saldo" de `lancamentos`) e do disponível (requisito "Limite e disponível").
 
 Os textos MUST ser gravados sem os espaços das pontas; texto só com espaços é gravado como vazio.
 Texto acima do limite MUST ser recusado com a mensagem que informa o limite. Dos campos
@@ -393,3 +394,31 @@ no último passo) e Esc MUST cancelar.
 #### Scenario: Avançar com Enter
 - **WHEN** o usuário pressiona Enter no passo do nome com um nome preenchido
 - **THEN** o assistente vai para o passo de saldo e moeda
+
+### Requirement: Limite e disponível
+Numa conta com saldo mínimo informado, o sistema SHALL mostrar o saldo mínimo e o **disponível**: o
+saldo da conta (o saldo final, com todos os lançamentos não nulos) menos o saldo mínimo.
+- Saldo mínimo negativo é o limite da conta (como o do cheque especial) e MUST aparecer com o rótulo
+  "Limite" e o valor positivo: saldo mínimo (R$ 1.000,00) aparece como "Limite R$ 1.000,00".
+- Saldo mínimo zero ou positivo MUST aparecer com o rótulo "Saldo mínimo" e o valor dele.
+- O disponível MUST seguir o formato contábil de saldo (negativo em vermelho entre parênteses).
+
+Os dois aparecem nos Detalhes da conta (junto do saldo atual), no rodapé da Movimentação (junto do
+saldo de hoje e do saldo final) e nas contas favoritas do Início (requisito "Contas favoritas" de
+`painel-inicial`). Conta sem saldo mínimo não mostra nenhum dos dois.
+
+#### Scenario: Corrente com limite
+- **WHEN** uma conta Corrente tem saldo (R$ 200,00) e saldo mínimo (R$ 1.000,00)
+- **THEN** os Detalhes e o rodapé da Movimentação mostram "Limite R$ 1.000,00" e disponível R$ 800,00
+
+#### Scenario: Saldo mínimo positivo
+- **WHEN** uma conta Poupança tem saldo R$ 700,00 e saldo mínimo R$ 500,00
+- **THEN** os Detalhes mostram "Saldo mínimo R$ 500,00" e disponível R$ 200,00
+
+#### Scenario: Disponível negativo
+- **WHEN** uma conta Corrente tem saldo (R$ 1.200,00) e saldo mínimo (R$ 1.000,00)
+- **THEN** o disponível aparece como (R$ 200,00), em vermelho e negrito
+
+#### Scenario: Conta sem saldo mínimo
+- **WHEN** o usuário abre uma conta Corrente sem saldo mínimo ou uma conta Dinheiro
+- **THEN** nem o limite nem o disponível aparecem

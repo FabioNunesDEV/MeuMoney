@@ -204,6 +204,31 @@ export function ValorSaldo({ valor, moeda, forte = true, className }: { valor: n
   );
 }
 
+/**
+ * Limite (saldo mínimo negativo, mostrado em valor positivo) ou saldo mínimo, e o disponível (saldo menos
+ * o mínimo), lado a lado. Sem saldo mínimo, não mostra nada. Quem usa decide o arranjo dos dois pares.
+ */
+export function LimiteDisponivel(props: { saldoMinimo: number | null; disponivel: number | null; moeda: Moeda; forte?: boolean }) {
+  const { saldoMinimo, disponivel, moeda } = props;
+  if (saldoMinimo === null || disponivel === null) {
+    return null;
+  }
+
+  const limite = saldoMinimo < 0;
+  return (
+    <>
+      <span className="flex items-center gap-1.5">
+        <span className="text-suave">{limite ? 'Limite' : 'Saldo mínimo'}</span>
+        <span className="tabular-nums">{dinheiroContabil(limite ? -saldoMinimo : saldoMinimo, moeda)}</span>
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="text-suave">Disponível</span>
+        <ValorSaldo valor={disponivel} moeda={moeda} forte={props.forte ?? true} />
+      </span>
+    </>
+  );
+}
+
 /** Menu de contexto (clique direito ou tecla de menu) em volta do conteúdo. */
 export function MenuContexto({ acoes, children }: { acoes: AcaoMenu[]; children: ReactNode }) {
   return (

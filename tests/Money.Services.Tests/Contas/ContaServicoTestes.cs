@@ -426,6 +426,20 @@ public class ContaServicoTestes
         Assert.Null(alterada.Abreviacao);
         Assert.Equal("Uso diário", alterada.Comentario);
         Assert.Equal(-10.5m, alterada.SaldoMinimo);
+
+        // Disponível = saldo (zero) menos o mínimo.
+        Assert.Equal(-50m, criada.Disponivel);
+        Assert.Equal(10.5m, alterada.Disponivel);
+    }
+
+    /// <summary>Conta sem saldo mínimo não tem disponível.</summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task CriarAsync_SemSaldoMinimo_DisponivelVazio()
+    {
+        var conta = await this.Servico.CriarAsync(Dados("Banco", TipoConta.Corrente, saldo: 100m), CancellationToken.None);
+
+        Assert.Null(conta.Disponivel);
     }
 
     /// <summary>Ao trocar a moeda, o saldo mínimo é validado nas casas da moeda nova.</summary>

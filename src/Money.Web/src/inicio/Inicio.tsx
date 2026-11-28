@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { api, type TipoConta } from '../api';
 import { dinheiro, hojePorExtenso } from '../comum/formato';
 import { aparenciaTipo, SeloTipo } from '../comum/tiposConta';
-import { BlocoPainel, Botao, Pagina, Secao, Tarefa, ValorSaldo } from '../comum/ui';
+import { BlocoPainel, Botao, LimiteDisponivel, Pagina, Secao, Tarefa, ValorSaldo } from '../comum/ui';
 import { useDados } from '../comum/useDados';
 
 /** Página Início, como a home page financeira do Money: saldos, distribuição e contas favoritas. */
@@ -82,7 +82,12 @@ export function Inicio(props: { irParaContas: () => void; abrirConta: (id: strin
                       <span className="block truncate font-medium text-realce underline-offset-2 hover:underline">{conta.nome}</span>
                       <span className="block truncate text-[11.5px] text-suave">{conta.nomeInstituicao ?? 'Sem instituição'}</span>
                     </span>
-                    <ValorSaldo valor={conta.saldo} moeda={conta.moeda} />
+                    <span className="grid justify-items-end">
+                      <ValorSaldo valor={conta.saldo} moeda={conta.moeda} />
+                      <span className="flex gap-3 text-[11.5px]">
+                        <LimiteDisponivel saldoMinimo={conta.saldoMinimo} disponivel={conta.disponivel} moeda={conta.moeda} forte={false} />
+                      </span>
+                    </span>
                   </button>
                 </li>
               ))}

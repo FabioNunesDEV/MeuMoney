@@ -40,6 +40,8 @@ export interface Conta {
   saldoMinimo: number | null;
   /** A conta tem Movimentação e Histórico (Dinheiro e Corrente). */
   temMovimentacao: boolean;
+  /** Saldo menos o saldo mínimo; nulo sem saldo mínimo. */
+  disponivel: number | null;
 }
 
 export interface TotalMoeda {
@@ -151,16 +153,18 @@ export interface SalvarLancamento {
   confirmarSaldoNegativo: boolean;
 }
 
-export interface SaldoNegativo {
+/** Conta que ficaria abaixo da referência: o saldo mínimo (quando `saldoMinimo` vem preenchido) ou zero. */
+export interface AvisoSaldo {
   contaId: string;
   nomeConta: string;
   saldoFinal: number;
+  saldoMinimo: number | null;
   moeda: Moeda;
 }
 
 export interface ResultadoLancamento {
   gravado: boolean;
-  saldosNegativos: SaldoNegativo[];
+  avisos: AvisoSaldo[];
 }
 
 export interface HistoricoSaldo {

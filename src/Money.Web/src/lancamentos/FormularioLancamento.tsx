@@ -173,11 +173,16 @@ export function FormularioLancamento({ f }: { f: Formulario }) {
         <datalist id={idSubcategorias}>{f.subcategorias.map((x) => <option key={x} value={x} />)}</datalist>
       </form>
 
-      {f.saldosNegativos && (
+      {f.avisos && (
         <Confirmacao
-          titulo="Saldo negativo"
-          texto={`${f.saldosNegativos
-            .map((s) => `O saldo de "${s.nomeConta}" ficará em ${dinheiroContabil(s.saldoFinal, s.moeda)}.`)
+          // O saldo mínimo, quando informado, substitui o zero como referência do aviso.
+          titulo={f.avisos.some((a) => a.saldoMinimo !== null) ? 'Saldo abaixo do mínimo' : 'Saldo negativo'}
+          texto={`${f.avisos
+            .map(
+              (a) =>
+                `O saldo de "${a.nomeConta}" ficará em ${dinheiroContabil(a.saldoFinal, a.moeda)}` +
+                (a.saldoMinimo !== null ? `, abaixo do mínimo de ${dinheiroContabil(a.saldoMinimo, a.moeda)}.` : '.'),
+            )
             .join(' ')} Está correto?`}
           confirmar="Confirmar"
           aoConfirmar={() => void f.inserir(true)}

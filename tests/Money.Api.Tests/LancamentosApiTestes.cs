@@ -50,12 +50,34 @@ public sealed class LancamentosApiTestes : TesteDeApi
 
         var semConfirmar = await this.LancarAsync(Gasto(carteira, 50m));
         Assert.False(semConfirmar.Gravado);
-        Assert.Equal(-30m, Assert.Single(semConfirmar.SaldosNegativos).SaldoFinal);
+        Assert.Equal(-30m, Assert.Single(semConfirmar.Avisos).SaldoFinal);
         Assert.Equal(20m, await this.SaldoAsync(carteira));
 
         var confirmado = await this.LancarAsync(Gasto(carteira, 50m) with { ConfirmarSaldoNegativo = true });
         Assert.True(confirmado.Gravado);
         Assert.Equal(-30m, await this.SaldoAsync(carteira));
+    }
+
+    /// <summary>
+    /// Na Corrente com limite, o cheque que passa do mínimo volta sem gravar, com o mínimo no aviso;
+    /// confirmado, grava, e a conta devolve o disponível.
+    /// </summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task Lancar_AlemDoLimite_AvisaComOMinimoEConfirmadoGrava()
+    {
+        var dados = new SalvarContaDto { Tipo = TipoConta.Corrente, Nome = "Banco", SaldoInformado = 100m, SaldoMinimo = -1000m };
+        var banco = (await (await this.Cliente.PostAsJsonAsync("/api/contas", dados, Json)).Content.ReadFromJsonAsync<ContaDto>(Json))?.Id
+            ?? throw new InvalidOperationException("Conta sem Id.");
+        var cheque = Gasto(banco, 1300m) with { Operacao = OperacaoLancamento.Cheque };
+
+        var semConfirmar = await this.LancarAsync(cheque);
+        Assert.False(semConfirmar.Gravado);
+        var aviso = Assert.Single(semConfirmar.Avisos);
+        Assert.Equal((-1200m, -1000m), (aviso.SaldoFinal, aviso.SaldoMinimo));
+
+        Assert.True((await this.LancarAsync(cheque with { ConfirmarSaldoNegativo = true })).Gravado);
+        Assert.Contains("\"disponivel\":-200", await this.Cliente.GetStringAsync($"/api/contas/{banco}"));
     }
 
     /// <summary>Montante negativo volta como 400 com a mensagem para exibir.</summary>
