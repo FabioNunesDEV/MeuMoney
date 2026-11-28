@@ -51,6 +51,7 @@ test('criar conta Corrente com número e saldo mínimo', async ({ janela }) => {
 
   await expect(assistente).toBeHidden();
   await janela.getByRole('main').getByRole('listitem').filter({ hasText: 'Conta principal' }).dblclick();
+  await janela.getByRole('button', { name: 'Detalhes', exact: true }).click();
   const detalhes = janela.getByRole('form', { name: 'Detalhes da conta' });
   await expect(detalhes.getByLabel('Número da conta')).toHaveValue('1234-5');
   await expect(detalhes.getByLabel('Saldo mínimo')).toHaveValue('-500,00');

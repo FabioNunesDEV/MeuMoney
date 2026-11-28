@@ -31,16 +31,20 @@ public sealed class LancamentoServico(
 {
     /// <summary>Monta a movimentação da conta, com o saldo depois de cada linha.</summary>
     /// <param name="contaId">Id da conta.</param>
+    /// <param name="hoje">Data de hoje: separa o saldo de hoje dos lançamentos futuros.</param>
     /// <param name="cancellationToken">Cancela a consulta.</param>
-    /// <returns>As linhas em ordem e o saldo final.</returns>
-    public async Task<MovimentacaoDto> ObterMovimentacaoAsync(Guid contaId, CancellationToken cancellationToken)
+    /// <returns>As linhas em ordem, o saldo de hoje e o saldo final.</returns>
+    public async Task<MovimentacaoDto> ObterMovimentacaoAsync(Guid contaId, DateOnly hoje, CancellationToken cancellationToken)
     {
         var conta = await this.ObterContaAsync(contaId, cancellationToken);
         var daConta = await lancamentos.ListarDaContaAsync(contaId, cancellationToken);
         var cadastros = await this.CarregarCadastrosAsync(cancellationToken);
-        var outrasPontas = daConta.Any(l => l.EhTransferencia)
+
+        // Só as transferências desta conta: uma entre duas outras contas teria as duas pontas aqui.
+        var transferencias = daConta.Where(l => l.EhTransferencia).Select(l => l.TransferenciaId!.Value).ToHashSet();
+        var outrasPontas = transferencias.Count > 0
             ? (await lancamentos.ListarAsync(cancellationToken))
-                .Where(l => l.EhTransferencia && l.ContaId != contaId)
+                .Where(l => l.EhTransferencia && l.ContaId != contaId && transferencias.Contains(l.TransferenciaId!.Value))
                 .ToDictionary(l => l.TransferenciaId!.Value, l => l.ContaId)
             : [];
 
@@ -53,7 +57,9 @@ public sealed class LancamentoServico(
             linhas.Add(new LancamentoDto(
                 lancamento.Id,
                 lancamento.ContaId,
+                lancamento.Operacao,
                 lancamento.Tipo,
+                lancamento.Numero,
                 lancamento.Data,
                 lancamento.Valor,
                 lancamento.Situacao,
@@ -66,7 +72,8 @@ public sealed class LancamentoServico(
                 saldo));
         }
 
-        return new MovimentacaoDto(contaId, conta.SaldoInicial, linhas, saldo);
+        var saldoHoje = conta.SaldoInicial + daConta.Where(l => l.Data <= hoje).Sum(l => l.EfeitoNoSaldo);
+        return new MovimentacaoDto(contaId, conta.SaldoInicial, linhas, saldoHoje, saldo);
     }
 
     /// <summary>
@@ -120,15 +127,19 @@ public sealed class LancamentoServico(
             true);
     }
 
-    /// <summary>Monta as listas do formulário: favorecidos com sugestão, categorias e contas compatíveis.</summary>
-    /// <param name="contaId">Conta da página, que define a moeda das contas compatíveis.</param>
+    /// <summary>
+    /// Monta as listas e textos do formulário: favorecidos com sugestão, categorias, contas compatíveis
+    /// e as operações do tipo da conta, com o próximo número de cada uma.
+    /// </summary>
+    /// <param name="contaId">Conta da página, que define o tipo e a moeda das contas compatíveis.</param>
     /// <param name="cancellationToken">Cancela a consulta.</param>
     /// <returns>As opções do formulário.</returns>
     public async Task<OpcoesLancamentoDto> ObterOpcoesAsync(Guid contaId, CancellationToken cancellationToken)
     {
         var conta = await this.ObterContaAsync(contaId, cancellationToken);
         var cadastros = await this.CarregarCadastrosAsync(cancellationToken);
-        var maisRecentePorFavorecido = (await lancamentos.ListarAsync(cancellationToken))
+        var todos = await lancamentos.ListarAsync(cancellationToken);
+        var maisRecentePorFavorecido = todos
             .GroupBy(l => l.FavorecidoId)
             .ToDictionary(g => g.Key, g => g.OrderBy(l => l.Data).ThenBy(l => l.Id).Last());
 
@@ -149,17 +160,25 @@ public sealed class LancamentoServico(
                     .ToList()))
             .ToList();
         var compativeis = cadastros.Contas
-            .Where(c => c.Tipo == TipoConta.Dinheiro && !c.Encerrada && c.CodigoMoeda == conta.CodigoMoeda)
+            .Where(c => c.Tipo.TemMovimentacao() && !c.Encerrada && c.CodigoMoeda == conta.CodigoMoeda)
             .OrderBy(c => c.Nome, StringComparer.InvariantCultureIgnoreCase)
             .Select(c => new ContaOpcaoDto(c.Id, c.Nome))
             .ToList();
 
-        return new OpcoesLancamentoDto(listaFavorecidos, listaCategorias, compativeis);
+        // O último número de cada operação, por ordem de registro (Id v7), só nesta conta.
+        var numerados = todos.Where(l => l.ContaId == contaId && l.Numero is not null).OrderBy(l => l.Id).ToList();
+        var operacoes = OperacoesConta.Listar(
+            conta.Tipo,
+            o => NumeroLancamento.Proximo(numerados.LastOrDefault(l => l.Operacao == o)?.Numero));
+        var (rotuloSaida, rotuloEntrada) = OperacoesConta.RotulosColunas(conta.Tipo);
+
+        return new OpcoesLancamentoDto(listaFavorecidos, listaCategorias, compativeis, operacoes, rotuloSaida, rotuloEntrada);
     }
 
     /// <summary>
-    /// Inclui um gasto, um recebimento ou uma transferência. Se alguma conta ficar negativa e não houver
-    /// confirmação, nada é gravado e o resultado traz as contas.
+    /// Inclui uma saída, uma entrada ou uma transferência. Na transferência, o número fica só na ponta da
+    /// conta da página. Se alguma conta ficar negativa e não houver confirmação, nada é gravado e o
+    /// resultado traz as contas.
     /// </summary>
     /// <param name="dados">Dados do formulário.</param>
     /// <param name="cancellationToken">Cancela a gravação.</param>
@@ -170,22 +189,17 @@ public sealed class LancamentoServico(
         var somas = await lancamentos.SomarEfeitosPorContaAsync(cancellationToken);
         var digitados = await this.ResolverDadosAsync(dados, cancellationToken);
         var novos = new List<(Conta Conta, Lancamento Lancamento)>();
-        switch (dados.Natureza)
+        if (dados.Operacao == OperacaoLancamento.Transferencia)
         {
-            case NaturezaLancamento.Gasto:
-                novos.Add((conta, Lancamento.CriarGasto(conta, digitados)));
-                break;
-            case NaturezaLancamento.Recebimento:
-                novos.Add((conta, Lancamento.CriarRecebimento(conta, digitados)));
-                break;
-            case NaturezaLancamento.Transferencia:
-                var para = await this.ObterContaDestinoAsync(dados, cancellationToken);
-                var (saida, entrada) = Lancamento.CriarTransferencia(conta, para, digitados);
-                novos.Add((conta, saida));
-                novos.Add((para, entrada));
-                break;
-            default:
-                throw new RegraNegocioException("Tipo de lançamento inválido.");
+            var para = await this.ObterContaDestinoAsync(dados, cancellationToken);
+            var (saida, entrada) = Lancamento.CriarTransferencia(conta, para, digitados);
+            novos.Add((conta, saida));
+            novos.Add((para, entrada));
+            novos.FirstOrDefault(n => n.Conta.Id == dados.ContaPaginaId).Lancamento?.DefinirNumero(dados.Numero);
+        }
+        else
+        {
+            novos.Add((conta, Lancamento.Criar(conta, dados.Operacao, digitados)));
         }
 
         var variacoes = novos.Select(n => (n.Conta, Variacao: n.Lancamento.EfeitoNoSaldo));
@@ -205,8 +219,9 @@ public sealed class LancamentoServico(
     }
 
     /// <summary>
-    /// Altera um lançamento; na transferência, as duas pontas. Se alguma conta ficar negativa e não houver
-    /// confirmação, nada é gravado e o resultado traz as contas.
+    /// Altera um lançamento; na transferência, as duas pontas, e o número só na ponta escolhida (a da
+    /// página). Se alguma conta ficar negativa e não houver confirmação, nada é gravado e o resultado
+    /// traz as contas.
     /// </summary>
     /// <param name="id">Id do lançamento (qualquer ponta, na transferência).</param>
     /// <param name="dados">Dados do formulário.</param>
@@ -215,15 +230,9 @@ public sealed class LancamentoServico(
     public async Task<ResultadoLancamentoDto> AlterarAsync(Guid id, SalvarLancamentoDto dados, CancellationToken cancellationToken)
     {
         var lancamento = await this.ObterLancamentoAsync(id, cancellationToken);
-        var naturezaAtual = lancamento.Tipo switch
+        if (dados.Operacao != lancamento.Operacao)
         {
-            TipoLancamento.Gasto => NaturezaLancamento.Gasto,
-            TipoLancamento.Recebimento => NaturezaLancamento.Recebimento,
-            _ => NaturezaLancamento.Transferencia,
-        };
-        if (dados.Natureza != naturezaAtual)
-        {
-            throw new RegraNegocioException("O tipo do lançamento não muda na alteração.");
+            throw new RegraNegocioException("A operação do lançamento não muda na alteração.");
         }
 
         // Os saldos atuais são lidos antes de mexer nos lançamentos.
@@ -255,6 +264,9 @@ public sealed class LancamentoServico(
             lancamento.Alterar(conta, digitados);
             alteradas.Add(conta);
         }
+
+        // O lançamento escolhido é a ponta da página; na transferência, a outra ponta mantém o número dela.
+        pontas.Single(p => p.Id == lancamento.Id).DefinirNumero(dados.Numero);
 
         // Variação de cada conta: o efeito novo menos o antigo (uma ponta pode ter mudado de conta).
         var todasAsContas = alteradas.Concat(await this.ObterContasAsync(antes.Select(a => a.ContaId), cancellationToken))
@@ -300,7 +312,10 @@ public sealed class LancamentoServico(
         await unidadeDeTrabalho.SalvarAlteracoesAsync(cancellationToken);
     }
 
-    /// <summary>Leva o lançamento para outra conta Dinheiro aberta da mesma moeda.</summary>
+    /// <summary>
+    /// Leva o lançamento para outra conta aberta, com movimentação e da mesma moeda; se o tipo do destino
+    /// não tiver a operação, ela passa à principal do mesmo sentido.
+    /// </summary>
     /// <param name="id">Id do lançamento.</param>
     /// <param name="contaDestinoId">Conta de destino.</param>
     /// <param name="cancellationToken">Cancela a gravação.</param>
@@ -399,7 +414,7 @@ public sealed class LancamentoServico(
         var favorecidoId = await Nomes.ResolverPorNomeAsync(favorecidos, dados.NomeFavorecido, n => new Favorecido(n), cancellationToken);
         Guid? categoriaId = null;
         Guid? subcategoriaId = null;
-        if (dados.Natureza != NaturezaLancamento.Transferencia)
+        if (dados.Operacao != OperacaoLancamento.Transferencia)
         {
             categoriaId = await Nomes.ResolverPorNomeAsync(categorias, dados.NomeCategoria, n => new Categoria(n), cancellationToken);
             if (categoriaId is Guid idCategoria)
@@ -413,7 +428,7 @@ public sealed class LancamentoServico(
             }
         }
 
-        return new DadosLancamento(dados.Data, dados.Valor, favorecidoId ?? Guid.Empty, categoriaId, subcategoriaId, dados.Memo);
+        return new DadosLancamento(dados.Data, dados.Valor, favorecidoId ?? Guid.Empty, categoriaId, subcategoriaId, dados.Memo, dados.Numero);
     }
 
     private async Task<Conta> ObterContaDestinoAsync(SalvarLancamentoDto dados, CancellationToken cancellationToken)

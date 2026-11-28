@@ -21,6 +21,8 @@ internal sealed class LancamentoConfiguracao : IEntityTypeConfiguration<Lancamen
 
         // Texto em vez de número: legível no banco e imune à reordenação do enum.
         builder.Property(l => l.Tipo).HasConversion<string>().HasMaxLength(25);
+        builder.Property(l => l.Operacao).HasConversion<string>().HasMaxLength(20);
+        builder.Property(l => l.Numero).HasMaxLength(NumeroLancamento.TamanhoMaximo);
         builder.Property(l => l.Situacao).HasConversion<string>().HasMaxLength(20);
         builder.Property(l => l.Valor).HasPrecision(18, 2);
         builder.Property(l => l.Memo).HasMaxLength(Lancamento.TamanhoMaximoMemo);

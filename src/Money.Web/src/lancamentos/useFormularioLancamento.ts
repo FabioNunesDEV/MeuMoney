@@ -5,8 +5,8 @@ import {
   type Conta,
   ErroRegra,
   type Lancamento,
-  type NaturezaLancamento,
   type OpcoesLancamento,
+  type OperacaoLancamento,
   type SaldoNegativo,
   type SalvarLancamento,
 } from '../api';
@@ -23,23 +23,19 @@ export type FormularioLancamento = ReturnType<typeof useFormularioLancamento>;
 
 const favorecidoDaTransferencia = 'Transferência';
 
-/** A aba em que um lançamento aparece. */
-export function naturezaDe(lancamento: Lancamento): NaturezaLancamento {
-  if (lancamento.tipo === 'Gasto' || lancamento.tipo === 'Recebimento') {
-    return lancamento.tipo;
-  }
-
-  return 'Transferencia';
-}
-
 /**
- * Estado do formulário de lançamento: aba, modo, campos, erro e a confirmação de saldo negativo.
- * `aoGravar` recarrega a grade e o saldo depois de gravar.
+ * Estado do formulário de lançamento: aba (a operação), modo, campos, erro e a confirmação de saldo
+ * negativo. As abas vêm das operações do tipo da conta. `aoGravar` recarrega a grade, o saldo e as
+ * opções (com o próximo número) depois de gravar.
  */
 export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento | undefined, aoGravar: () => Promise<void>) {
   const [modo, setModo] = useState<ModoFormulario>('vazio');
-  const [aba, setAba] = useState<NaturezaLancamento>('Gasto');
+  // Até o usuário escolher, a aba é a primeira operação do tipo da conta.
+  const [abaEscolhida, setAba] = useState<OperacaoLancamento | null>(null);
+  const aba = abaEscolhida ?? opcoes?.operacoes[0]?.operacao ?? 'Gasto';
+  const infoAba = opcoes?.operacoes.find((o) => o.operacao === aba);
   const [escolhido, setEscolhido] = useState<Lancamento | null>(null);
+  const [numero, setNumero] = useState('');
   const [favorecido, setFavorecido] = useState('');
   const [categoria, setCategoria] = useState('');
   const [subcategoria, setSubcategoria] = useState('');
@@ -56,9 +52,15 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
   const outraConta = opcoes?.contas.find((c) => c.id !== conta.id)?.id ?? '';
   const subcategorias = opcoes?.categorias.find((c) => mesmoNome(c.nome, categoria))?.subcategorias ?? [];
 
-  function preencher(lancamento: Lancamento | null, natureza: NaturezaLancamento) {
-    const transferencia = natureza === 'Transferencia';
+  function sugestao(operacao: OperacaoLancamento): string {
+    return opcoes?.operacoes.find((o) => o.operacao === operacao)?.proximoNumero ?? '';
+  }
+
+  function preencher(lancamento: Lancamento | null, operacao: OperacaoLancamento) {
+    const transferencia = operacao === 'Transferencia';
     const saida = lancamento?.tipo !== 'TransferenciaEntrada';
+    // O número carregado volta na alteração mesmo se a aba não mostra o campo (lançamento movido de outro tipo).
+    setNumero(lancamento ? (lancamento.numero ?? '') : sugestao(operacao));
     setFavorecido(lancamento?.nomeFavorecido ?? (transferencia ? favorecidoDaTransferencia : ''));
     setCategoria(lancamento?.nomeCategoria ?? '');
     setSubcategoria(lancamento?.nomeSubcategoria ?? '');
@@ -88,10 +90,9 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
       return;
     }
 
-    const natureza = naturezaDe(lancamento);
     setEscolhido(lancamento);
-    setAba(natureza);
-    preencher(lancamento, natureza);
+    setAba(lancamento.operacao);
+    preencher(lancamento, lancamento.operacao);
     setModo('leitura');
   }
 
@@ -108,8 +109,8 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
 
     if (lancamento) {
       setEscolhido(lancamento);
-      setAba(naturezaDe(lancamento));
-      preencher(lancamento, naturezaDe(lancamento));
+      setAba(lancamento.operacao);
+      preencher(lancamento, lancamento.operacao);
     }
 
     setModo('edicao');
@@ -119,7 +120,7 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
   function cancelar() {
     setModo(escolhido && modo === 'edicao' ? 'leitura' : 'vazio');
     if (escolhido) {
-      preencher(escolhido, naturezaDe(escolhido));
+      preencher(escolhido, escolhido.operacao);
     }
 
     setErro(null);
@@ -127,13 +128,18 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
   }
 
   /** Troca de aba: livre fora da alteração; num lançamento novo, mantém o que já foi digitado. */
-  function trocarAba(nova: NaturezaLancamento) {
+  function trocarAba(nova: OperacaoLancamento) {
     if (modo === 'edicao' || nova === aba) {
       return;
     }
 
     setAba(nova);
     if (modo === 'novo') {
+      // A sugestão acompanha a aba; o número digitado pelo usuário fica.
+      if (numero === sugestao(aba)) {
+        setNumero(sugestao(nova));
+      }
+
       if (nova === 'Transferencia' && favorecido.trim() === '') {
         setFavorecido(favorecidoDaTransferencia);
       } else if (nova !== 'Transferencia' && favorecido === favorecidoDaTransferencia) {
@@ -172,9 +178,15 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
       return;
     }
 
-    const emBranco = [favorecido === favorecidoDaTransferencia ? '' : favorecido, categoria, subcategoria, memo, montante].every(
-      (campo) => campo.trim() === '',
-    );
+    // O favorecido "Transferência" e o número sugeridos não contam como digitados.
+    const emBranco = [
+      favorecido === favorecidoDaTransferencia ? '' : favorecido,
+      numero === sugestao(aba) ? '' : numero,
+      categoria,
+      subcategoria,
+      memo,
+      montante,
+    ].every((campo) => campo.trim() === '');
     if (modo === 'novo' && emBranco) {
       cancelar();
       return;
@@ -193,7 +205,7 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
 
     const transferencia = aba === 'Transferencia';
     const dados: SalvarLancamento = {
-      natureza: aba,
+      operacao: aba,
       contaId: transferencia ? de : conta.id,
       contaDestinoId: transferencia ? para || null : null,
       data,
@@ -202,6 +214,8 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
       nomeCategoria: transferencia ? null : categoria.trim() || null,
       nomeSubcategoria: transferencia ? null : subcategoria.trim() || null,
       memo: memo.trim() || null,
+      numero: numero.trim() || null,
+      contaPaginaId: conta.id,
       confirmarSaldoNegativo,
     };
 
@@ -244,6 +258,7 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
     opcoes,
     modo,
     aba,
+    infoAba,
     escolhido,
     editavel,
     favorecido,
@@ -255,6 +270,8 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
     subcategorias,
     memo,
     setMemo,
+    numero,
+    setNumero,
     data,
     setData,
     montante,

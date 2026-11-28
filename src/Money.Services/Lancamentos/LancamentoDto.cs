@@ -9,7 +9,9 @@ namespace Money.Services.Lancamentos;
 /// <summary>Uma linha da movimentação da conta.</summary>
 /// <param name="Id">Id do lançamento.</param>
 /// <param name="ContaId">Conta do lançamento.</param>
-/// <param name="Tipo">Natureza: gasto, recebimento ou ponta de transferência.</param>
+/// <param name="Operacao">Operação (a aba do lançamento).</param>
+/// <param name="Tipo">Efeito: saída, entrada ou ponta de transferência.</param>
+/// <param name="Numero">Número, se houver.</param>
 /// <param name="Data">Data do lançamento.</param>
 /// <param name="Valor">Montante, sempre positivo.</param>
 /// <param name="Situacao">Situação (C, R, Nulo...).</param>
@@ -23,7 +25,9 @@ namespace Money.Services.Lancamentos;
 public sealed record LancamentoDto(
     Guid Id,
     Guid ContaId,
+    OperacaoLancamento Operacao,
     TipoLancamento Tipo,
+    string? Numero,
     DateOnly Data,
     decimal Valor,
     SituacaoLancamento Situacao,

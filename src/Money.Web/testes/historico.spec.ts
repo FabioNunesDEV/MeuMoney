@@ -27,10 +27,10 @@ async function abrirHistorico(janela: Page, nome: string) {
 
 test('histórico mostra o resumo, o gráfico e troca de período', async ({ janela }) => {
   const conta = await postar<{ id: string }>(janela, '/contas', { tipo: 'Dinheiro', nome: 'Carteira', saldoInformado: 100 });
-  const base = { contaDestinoId: null, nomeSubcategoria: null, memo: null, confirmarSaldoNegativo: true, contaId: conta.id };
+  const base = { contaDestinoId: null, nomeSubcategoria: null, memo: null, confirmarSaldoNegativo: true, contaId: conta.id, contaPaginaId: conta.id, numero: null };
   const antigo = dia(-40);
-  await postar(janela, '/lancamentos', { ...base, natureza: 'Recebimento', data: antigo.iso, valor: 50, nomeFavorecido: 'Salário', nomeCategoria: 'Renda' });
-  await postar(janela, '/lancamentos', { ...base, natureza: 'Gasto', data: dia(0).iso, valor: 80, nomeFavorecido: 'Mercado', nomeCategoria: 'Alimentação' });
+  await postar(janela, '/lancamentos', { ...base, operacao: 'Recebimento', data: antigo.iso, valor: 50, nomeFavorecido: 'Salário', nomeCategoria: 'Renda' });
+  await postar(janela, '/lancamentos', { ...base, operacao: 'Gasto', data: dia(0).iso, valor: 80, nomeFavorecido: 'Mercado', nomeCategoria: 'Alimentação' });
 
   await abrirHistorico(janela, 'Carteira');
 

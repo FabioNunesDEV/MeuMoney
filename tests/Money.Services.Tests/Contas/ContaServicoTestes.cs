@@ -321,10 +321,10 @@ public class ContaServicoTestes
     {
         var criada = await this.Servico.CriarAsync(Dados("Carteira", TipoConta.Dinheiro, saldo: 100m), CancellationToken.None);
         var conta = this.contas.Itens.Single(c => c.Id == criada.Id);
-        var anulado = Lancamento.CriarGasto(conta, DadosLancamento(20m));
+        var anulado = Lancamento.Criar(conta, OperacaoLancamento.Gasto, DadosLancamento(20m));
         anulado.MarcarComo(SituacaoLancamento.Nulo);
-        this.lancamentos.Adicionar(Lancamento.CriarRecebimento(conta, DadosLancamento(50m)));
-        this.lancamentos.Adicionar(Lancamento.CriarGasto(conta, DadosLancamento(30m)));
+        this.lancamentos.Adicionar(Lancamento.Criar(conta, OperacaoLancamento.Recebimento, DadosLancamento(50m)));
+        this.lancamentos.Adicionar(Lancamento.Criar(conta, OperacaoLancamento.Gasto, DadosLancamento(30m)));
         this.lancamentos.Adicionar(anulado);
 
         var gerenciador = await this.Servico.ObterGerenciadorAsync(false, CancellationToken.None);
@@ -341,7 +341,7 @@ public class ContaServicoTestes
     {
         var criada = await this.Servico.CriarAsync(Dados("Carteira", TipoConta.Dinheiro), CancellationToken.None);
         var conta = this.contas.Itens.Single(c => c.Id == criada.Id);
-        this.lancamentos.Adicionar(Lancamento.CriarRecebimento(conta, DadosLancamento(10m)));
+        this.lancamentos.Adicionar(Lancamento.Criar(conta, OperacaoLancamento.Recebimento, DadosLancamento(10m)));
 
         var erro = await Assert.ThrowsAsync<RegraNegocioException>(
             () => this.Servico.AtualizarAsync(conta.Id, Dados("Carteira", TipoConta.Dinheiro, "USD"), CancellationToken.None));

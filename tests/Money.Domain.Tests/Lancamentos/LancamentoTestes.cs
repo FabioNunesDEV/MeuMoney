@@ -21,7 +21,7 @@ public class LancamentoTestes
     {
         var conta = Dinheiro("Carteira");
 
-        var gasto = Lancamento.CriarGasto(conta, Dados(30m, memo: "  pão  "));
+        var gasto = Lancamento.Criar(conta, OperacaoLancamento.Gasto, Dados(30m, memo: "  pão  "));
 
         Assert.Equal(conta.Id, gasto.ContaId);
         Assert.Equal(TipoLancamento.Gasto, gasto.Tipo);
@@ -35,7 +35,7 @@ public class LancamentoTestes
     [Fact]
     public void CriarRecebimento_DadosValidos_SomaAoSaldo()
     {
-        var recebimento = Lancamento.CriarRecebimento(Dinheiro("Carteira"), Dados(200m));
+        var recebimento = Lancamento.Criar(Dinheiro("Carteira"), OperacaoLancamento.Recebimento, Dados(200m));
 
         Assert.Equal(200m, recebimento.EfeitoNoSaldo);
     }
@@ -47,7 +47,7 @@ public class LancamentoTestes
     [InlineData(-10)]
     public void CriarGasto_MontanteNaoPositivo_LancaRegraNegocio(decimal valor)
     {
-        var erro = Assert.Throws<RegraNegocioException>(() => Lancamento.CriarGasto(Dinheiro("Carteira"), Dados(valor)));
+        var erro = Assert.Throws<RegraNegocioException>(() => Lancamento.Criar(Dinheiro("Carteira"), OperacaoLancamento.Gasto, Dados(valor)));
 
         Assert.Equal("O montante deve ser maior que zero.", erro.Message);
     }
@@ -56,7 +56,7 @@ public class LancamentoTestes
     [Fact]
     public void CriarGasto_CasasDemais_LancaRegraNegocio()
     {
-        Assert.Throws<RegraNegocioException>(() => Lancamento.CriarGasto(Dinheiro("Carteira"), Dados(1.234m)));
+        Assert.Throws<RegraNegocioException>(() => Lancamento.Criar(Dinheiro("Carteira"), OperacaoLancamento.Gasto, Dados(1.234m)));
     }
 
     /// <summary>Gasto e recebimento exigem categoria.</summary>
@@ -64,7 +64,7 @@ public class LancamentoTestes
     public void CriarGasto_SemCategoria_LancaRegraNegocio()
     {
         var erro = Assert.Throws<RegraNegocioException>(
-            () => Lancamento.CriarGasto(Dinheiro("Carteira"), Dados(10m) with { CategoriaId = null }));
+            () => Lancamento.Criar(Dinheiro("Carteira"), OperacaoLancamento.Gasto, Dados(10m) with { CategoriaId = null }));
 
         Assert.Equal("A categoria é obrigatória.", erro.Message);
     }
@@ -74,7 +74,7 @@ public class LancamentoTestes
     public void CriarGasto_SemFavorecido_LancaRegraNegocio()
     {
         Assert.Throws<RegraNegocioException>(
-            () => Lancamento.CriarGasto(Dinheiro("Carteira"), Dados(10m) with { FavorecidoId = Guid.Empty }));
+            () => Lancamento.Criar(Dinheiro("Carteira"), OperacaoLancamento.Gasto, Dados(10m) with { FavorecidoId = Guid.Empty }));
     }
 
     /// <summary>Memo acima do limite é recusado.</summary>
@@ -82,19 +82,112 @@ public class LancamentoTestes
     public void CriarGasto_MemoLongo_LancaRegraNegocio()
     {
         Assert.Throws<RegraNegocioException>(
-            () => Lancamento.CriarGasto(Dinheiro("Carteira"), Dados(10m, memo: new string('a', 256))));
+            () => Lancamento.Criar(Dinheiro("Carteira"), OperacaoLancamento.Gasto, Dados(10m, memo: new string('a', 256))));
     }
 
-    /// <summary>Conta encerrada ou de outro tipo não aceita lançamento.</summary>
+    /// <summary>Conta encerrada ou de tipo sem movimentação não aceita lançamento.</summary>
     [Fact]
     public void CriarGasto_ContaQueNaoAceita_LancaRegraNegocio()
     {
         var encerrada = Dinheiro("Velha");
         encerrada.Encerrar();
-        var corrente = new Conta(TipoConta.Corrente, "Banco", "BRL", 0m);
+        var poupanca = new Conta(TipoConta.Poupanca, "Reserva", "BRL", 0m);
 
-        Assert.Throws<RegraNegocioException>(() => Lancamento.CriarGasto(encerrada, Dados(10m)));
-        Assert.Throws<RegraNegocioException>(() => Lancamento.CriarGasto(corrente, Dados(10m)));
+        Assert.Throws<RegraNegocioException>(() => Lancamento.Criar(encerrada, OperacaoLancamento.Gasto, Dados(10m)));
+        var erro = Assert.Throws<RegraNegocioException>(() => Lancamento.Criar(poupanca, OperacaoLancamento.Retirada, Dados(10m)));
+        Assert.Equal("Este tipo de conta ainda não tem movimentação.", erro.Message);
+    }
+
+    /// <summary>Cheque e depósito na Corrente guardam a operação, o número e o efeito do sentido.</summary>
+    [Fact]
+    public void Criar_ChequeEDepositoNaCorrente_GuardaOperacaoENumero()
+    {
+        var banco = Corrente("Banco");
+
+        var cheque = Lancamento.Criar(banco, OperacaoLancamento.Cheque, Dados(84m) with { Numero = " CHK01 " });
+        var deposito = Lancamento.Criar(banco, OperacaoLancamento.Deposito, Dados(3000m));
+
+        Assert.Equal(OperacaoLancamento.Cheque, cheque.Operacao);
+        Assert.Equal(TipoLancamento.Gasto, cheque.Tipo);
+        Assert.Equal("CHK01", cheque.Numero);
+        Assert.Equal(-84m, cheque.EfeitoNoSaldo);
+        Assert.Equal(OperacaoLancamento.Deposito, deposito.Operacao);
+        Assert.Null(deposito.Numero);
+        Assert.Equal(3000m, deposito.EfeitoNoSaldo);
+    }
+
+    /// <summary>Operação de outro tipo de conta é recusada.</summary>
+    [Fact]
+    public void Criar_ChequeNaDinheiro_LancaRegraNegocio()
+    {
+        var erro = Assert.Throws<RegraNegocioException>(
+            () => Lancamento.Criar(Dinheiro("Carteira"), OperacaoLancamento.Cheque, Dados(10m)));
+
+        Assert.Equal("Esta operação não existe neste tipo de conta.", erro.Message);
+    }
+
+    /// <summary>Transferência não se cria pela fábrica de uma conta só.</summary>
+    [Fact]
+    public void Criar_Transferencia_LancaRegraNegocio()
+    {
+        Assert.Throws<RegraNegocioException>(
+            () => Lancamento.Criar(Dinheiro("Carteira"), OperacaoLancamento.Transferencia, Dados(10m)));
+    }
+
+    /// <summary>Número acima de 20 caracteres é recusado.</summary>
+    [Fact]
+    public void Criar_NumeroLongo_LancaRegraNegocio()
+    {
+        var erro = Assert.Throws<RegraNegocioException>(
+            () => Lancamento.Criar(Corrente("Banco"), OperacaoLancamento.Cheque, Dados(10m) with { Numero = new string('1', 21) }));
+
+        Assert.Equal("O número deve ter no máximo 20 caracteres.", erro.Message);
+    }
+
+    /// <summary>Cheque movido para a Dinheiro vira Gasto e mantém o número.</summary>
+    [Fact]
+    public void MoverPara_ChequeParaDinheiro_ViraGastoEMantemNumero()
+    {
+        var banco = Corrente("Banco");
+        var carteira = Dinheiro("Carteira");
+        var cheque = Lancamento.Criar(banco, OperacaoLancamento.Cheque, Dados(30m) with { Numero = "CHK03" });
+
+        cheque.MoverPara(banco, carteira);
+
+        Assert.Equal(OperacaoLancamento.Gasto, cheque.Operacao);
+        Assert.Equal("CHK03", cheque.Numero);
+        Assert.Equal(-30m, cheque.EfeitoNoSaldo);
+    }
+
+    /// <summary>Gasto movido para a Corrente vira Retirada; recebimento vira Depósito.</summary>
+    [Fact]
+    public void MoverPara_DinheiroParaCorrente_ViraOperacaoPrincipal()
+    {
+        var carteira = Dinheiro("Carteira");
+        var banco = Corrente("Banco");
+        var gasto = Lancamento.Criar(carteira, OperacaoLancamento.Gasto, Dados(30m));
+        var recebimento = Lancamento.Criar(carteira, OperacaoLancamento.Recebimento, Dados(30m));
+
+        gasto.MoverPara(carteira, banco);
+        recebimento.MoverPara(carteira, banco);
+
+        Assert.Equal(OperacaoLancamento.Retirada, gasto.Operacao);
+        Assert.Equal(OperacaoLancamento.Deposito, recebimento.Operacao);
+    }
+
+    /// <summary>Ponta de transferência movida continua transferência.</summary>
+    [Fact]
+    public void MoverPara_PontaDeTransferencia_MantemOperacao()
+    {
+        var carteira = Dinheiro("Carteira");
+        var cofre = Dinheiro("Cofre");
+        var banco = Corrente("Banco");
+        var (saida, _) = Lancamento.CriarTransferencia(carteira, cofre, Dados(10m));
+
+        saida.MoverPara(carteira, banco);
+
+        Assert.Equal(OperacaoLancamento.Transferencia, saida.Operacao);
+        Assert.Equal(banco.Id, saida.ContaId);
     }
 
     /// <summary>Transferência gera duas pontas ligadas, sem categoria, que se anulam na soma.</summary>
@@ -111,6 +204,8 @@ public class LancamentoTestes
         Assert.NotNull(saida.TransferenciaId);
         Assert.Equal(saida.TransferenciaId, entrada.TransferenciaId);
         Assert.Null(saida.CategoriaId);
+        Assert.Equal(OperacaoLancamento.Transferencia, saida.Operacao);
+        Assert.Equal(OperacaoLancamento.Transferencia, entrada.Operacao);
         Assert.Equal(-40m, saida.EfeitoNoSaldo);
         Assert.Equal(40m, entrada.EfeitoNoSaldo);
     }
@@ -131,7 +226,7 @@ public class LancamentoTestes
     [Fact]
     public void MarcarComo_Nulo_ZeraEfeito()
     {
-        var gasto = Lancamento.CriarGasto(Dinheiro("Carteira"), Dados(30m));
+        var gasto = Lancamento.Criar(Dinheiro("Carteira"), OperacaoLancamento.Gasto, Dados(30m));
 
         gasto.MarcarComo(SituacaoLancamento.Nulo);
         Assert.Equal(0m, gasto.EfeitoNoSaldo);
@@ -145,7 +240,7 @@ public class LancamentoTestes
     public void Alterar_DadosValidos_TrocaValorEData()
     {
         var conta = Dinheiro("Carteira");
-        var gasto = Lancamento.CriarGasto(conta, Dados(30m));
+        var gasto = Lancamento.Criar(conta, OperacaoLancamento.Gasto, Dados(30m));
 
         gasto.Alterar(conta, Dados(45.5m) with { Data = Hoje.AddDays(-1) });
 
@@ -160,7 +255,7 @@ public class LancamentoTestes
     {
         var carteira = Dinheiro("Carteira");
         var cofre = Dinheiro("Cofre");
-        var gasto = Lancamento.CriarGasto(carteira, Dados(30m));
+        var gasto = Lancamento.Criar(carteira, OperacaoLancamento.Gasto, Dados(30m));
 
         gasto.MoverPara(carteira, cofre);
 
@@ -173,13 +268,15 @@ public class LancamentoTestes
     {
         var carteira = Dinheiro("Carteira");
         var dolar = new Conta(TipoConta.Dinheiro, "Dólares", "USD", 0m);
-        var gasto = Lancamento.CriarGasto(carteira, Dados(30m));
+        var gasto = Lancamento.Criar(carteira, OperacaoLancamento.Gasto, Dados(30m));
 
         Assert.Throws<RegraNegocioException>(() => gasto.MoverPara(carteira, dolar));
         Assert.Throws<RegraNegocioException>(() => gasto.MoverPara(carteira, carteira));
     }
 
     private static Conta Dinheiro(string nome) => new(TipoConta.Dinheiro, nome, "BRL", 0m);
+
+    private static Conta Corrente(string nome) => new(TipoConta.Corrente, nome, "BRL", 0m);
 
     private static DadosLancamento Dados(decimal valor, string? memo = null) =>
         new(Hoje, valor, Favorecido, Categoria, null, memo);

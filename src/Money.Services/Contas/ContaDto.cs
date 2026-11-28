@@ -45,4 +45,8 @@ public sealed record ContaDto(
     string? NumeroConta,
     string? Abreviacao,
     string? Comentario,
-    decimal? SaldoMinimo);
+    decimal? SaldoMinimo)
+{
+    /// <summary>Obtém um valor que indica se a conta tem Movimentação e Histórico.</summary>
+    public bool TemMovimentacao => this.Tipo.TemMovimentacao();
+}

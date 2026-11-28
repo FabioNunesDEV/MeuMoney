@@ -38,6 +38,8 @@ export interface Conta {
   abreviacao: string | null;
   comentario: string | null;
   saldoMinimo: number | null;
+  /** A conta tem Movimentação e Histórico (Dinheiro e Corrente). */
+  temMovimentacao: boolean;
 }
 
 export interface TotalMoeda {
@@ -82,12 +84,25 @@ export interface SalvarConta {
 
 export type TipoLancamento = 'Gasto' | 'Recebimento' | 'TransferenciaSaida' | 'TransferenciaEntrada';
 export type SituacaoLancamento = 'NaoReconciliado' | 'Compensado' | 'Reconciliado' | 'Nulo';
-export type NaturezaLancamento = 'Gasto' | 'Recebimento' | 'Transferencia';
+export type OperacaoLancamento = 'Gasto' | 'Recebimento' | 'Transferencia' | 'Cheque' | 'Deposito' | 'Retirada';
+export type SentidoLancamento = 'Saida' | 'Entrada' | 'Transferencia';
+
+/** Operação oferecida como aba do formulário, com os textos e o número sugerido. */
+export interface OperacaoInfo {
+  operacao: OperacaoLancamento;
+  rotulo: string;
+  sentido: SentidoLancamento;
+  temNumero: boolean;
+  rotuloFavorecido: string;
+  proximoNumero: string | null;
+}
 
 export interface Lancamento {
   id: string;
   contaId: string;
+  operacao: OperacaoLancamento;
   tipo: TipoLancamento;
+  numero: string | null;
   /** Data no formato yyyy-MM-dd. */
   data: string;
   valor: number;
@@ -105,6 +120,8 @@ export interface Movimentacao {
   contaId: string;
   saldoInicial: number;
   lancamentos: Lancamento[];
+  /** Saldo com os lançamentos até hoje, sem os futuros. */
+  saldoHoje: number;
   saldoFinal: number;
 }
 
@@ -112,10 +129,14 @@ export interface OpcoesLancamento {
   favorecidos: { nome: string; ultimaCategoria: string | null; ultimaSubcategoria: string | null; ultimoValor: number | null }[];
   categorias: { nome: string; subcategorias: string[] }[];
   contas: { id: string; nome: string }[];
+  /** Operações do tipo da conta, na ordem das abas. */
+  operacoes: OperacaoInfo[];
+  rotuloSaida: string;
+  rotuloEntrada: string;
 }
 
 export interface SalvarLancamento {
-  natureza: NaturezaLancamento;
+  operacao: OperacaoLancamento;
   contaId: string;
   contaDestinoId: string | null;
   data: string;
@@ -124,6 +145,9 @@ export interface SalvarLancamento {
   nomeCategoria: string | null;
   nomeSubcategoria: string | null;
   memo: string | null;
+  numero: string | null;
+  /** Conta da página: na transferência, o número fica só na ponta dela. */
+  contaPaginaId: string;
   confirmarSaldoNegativo: boolean;
 }
 
@@ -192,7 +216,7 @@ export const api = {
   excluirCadastro: (tipo: TipoCadastro, id: string) => chamar<void>('DELETE', `/${tipo}/${id}`),
   historico: (contaId: string, de: string | null, ate: string) =>
     chamar<HistoricoSaldo>('GET', `/contas/${contaId}/historico?ate=${ate}${de ? `&de=${de}` : ''}`),
-  movimentacao: (contaId: string) => chamar<Movimentacao>('GET', `/contas/${contaId}/lancamentos`),
+  movimentacao: (contaId: string, hoje: string) => chamar<Movimentacao>('GET', `/contas/${contaId}/lancamentos?hoje=${hoje}`),
   opcoesLancamento: (contaId: string) => chamar<OpcoesLancamento>('GET', `/lancamentos/opcoes?contaId=${contaId}`),
   criarLancamento: (dados: SalvarLancamento) => chamar<ResultadoLancamento>('POST', '/lancamentos', dados),
   alterarLancamento: (id: string, dados: SalvarLancamento) => chamar<ResultadoLancamento>('PUT', `/lancamentos/${id}`, dados),

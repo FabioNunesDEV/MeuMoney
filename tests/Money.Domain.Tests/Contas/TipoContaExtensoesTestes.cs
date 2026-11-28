@@ -3,6 +3,7 @@
 // </copyright>
 
 using Money.Domain.Contas;
+using Money.Domain.Lancamentos;
 
 namespace Money.Domain.Tests.Contas;
 
@@ -71,5 +72,35 @@ public class TipoContaExtensoesTestes
     public void PedeNumeroNaCriacao_PorTipo_DevolveEsperado(TipoConta tipo, bool esperado)
     {
         Assert.Equal(esperado, tipo.PedeNumeroNaCriacao());
+    }
+
+    /// <summary>Dinheiro e Corrente têm as suas operações, na ordem das abas; os demais tipos, nenhuma.</summary>
+    [Fact]
+    public void Operacoes_PorTipo_NaOrdemDasAbas()
+    {
+        Assert.Equal(
+            [OperacaoLancamento.Gasto, OperacaoLancamento.Recebimento, OperacaoLancamento.Transferencia],
+            TipoConta.Dinheiro.Operacoes());
+        Assert.Equal(
+            [OperacaoLancamento.Cheque, OperacaoLancamento.Deposito, OperacaoLancamento.Transferencia, OperacaoLancamento.Retirada],
+            TipoConta.Corrente.Operacoes());
+        Assert.Empty(TipoConta.Poupanca.Operacoes());
+        Assert.True(TipoConta.Corrente.TemMovimentacao());
+        Assert.False(TipoConta.CartaoCredito.TemMovimentacao());
+    }
+
+    /// <summary>A operação principal de cada sentido, usada ao mover de outro tipo.</summary>
+    /// <param name="tipo">Tipo de destino.</param>
+    /// <param name="sentido">Sentido do lançamento.</param>
+    /// <param name="esperada">Operação esperada.</param>
+    [Theory]
+    [InlineData(TipoConta.Dinheiro, SentidoLancamento.Saida, OperacaoLancamento.Gasto)]
+    [InlineData(TipoConta.Dinheiro, SentidoLancamento.Entrada, OperacaoLancamento.Recebimento)]
+    [InlineData(TipoConta.Corrente, SentidoLancamento.Saida, OperacaoLancamento.Retirada)]
+    [InlineData(TipoConta.Corrente, SentidoLancamento.Entrada, OperacaoLancamento.Deposito)]
+    [InlineData(TipoConta.Corrente, SentidoLancamento.Transferencia, OperacaoLancamento.Transferencia)]
+    public void OperacaoPrincipal_PorTipoESentido_DevolveEsperada(TipoConta tipo, SentidoLancamento sentido, OperacaoLancamento esperada)
+    {
+        Assert.Equal(esperada, tipo.OperacaoPrincipal(sentido));
     }
 }

@@ -2,6 +2,9 @@
 // Copyright (c) 2026 Fábio Nunes. Licenciado sob a licença MIT.
 // </copyright>
 
+using Money.Domain.Comum;
+using Money.Domain.Lancamentos;
+
 namespace Money.Domain.Contas;
 
 /// <summary>Comportamentos que dependem do tipo da conta.</summary>
@@ -42,5 +45,46 @@ public static class TipoContaExtensoes
     public static bool PedeNumeroNaCriacao(this TipoConta tipo)
     {
         return tipo is TipoConta.Corrente;
+    }
+
+    /// <summary>Lista as operações de lançamento do tipo, na ordem das abas da Movimentação.</summary>
+    /// <param name="tipo">Tipo da conta.</param>
+    /// <returns>As operações; vazia nos tipos que ainda não têm movimentação.</returns>
+    public static IReadOnlyList<OperacaoLancamento> Operacoes(this TipoConta tipo)
+    {
+        return tipo switch
+        {
+            TipoConta.Dinheiro => [OperacaoLancamento.Gasto, OperacaoLancamento.Recebimento, OperacaoLancamento.Transferencia],
+            TipoConta.Corrente =>
+                [OperacaoLancamento.Cheque, OperacaoLancamento.Deposito, OperacaoLancamento.Transferencia, OperacaoLancamento.Retirada],
+            _ => [],
+        };
+    }
+
+    /// <summary>Indica se o tipo tem Movimentação, isto é, se aceita lançamentos.</summary>
+    /// <param name="tipo">Tipo da conta.</param>
+    /// <returns><see langword="true"/> se o tipo tem alguma operação.</returns>
+    public static bool TemMovimentacao(this TipoConta tipo)
+    {
+        return tipo.Operacoes().Count > 0;
+    }
+
+    /// <summary>
+    /// Devolve a operação do tipo usada para um sentido quando o lançamento vem de outro tipo de conta.
+    /// </summary>
+    /// <param name="tipo">Tipo da conta, com movimentação.</param>
+    /// <param name="sentido">Sentido do lançamento.</param>
+    /// <returns>Na Dinheiro, Gasto e Recebimento; na Corrente, Retirada e Depósito; na transferência, Transferência.</returns>
+    public static OperacaoLancamento OperacaoPrincipal(this TipoConta tipo, SentidoLancamento sentido)
+    {
+        return (tipo, sentido) switch
+        {
+            (_, SentidoLancamento.Transferencia) => OperacaoLancamento.Transferencia,
+            (TipoConta.Dinheiro, SentidoLancamento.Saida) => OperacaoLancamento.Gasto,
+            (TipoConta.Dinheiro, SentidoLancamento.Entrada) => OperacaoLancamento.Recebimento,
+            (TipoConta.Corrente, SentidoLancamento.Saida) => OperacaoLancamento.Retirada,
+            (TipoConta.Corrente, SentidoLancamento.Entrada) => OperacaoLancamento.Deposito,
+            _ => throw new RegraNegocioException("Este tipo de conta ainda não tem movimentação."),
+        };
     }
 }

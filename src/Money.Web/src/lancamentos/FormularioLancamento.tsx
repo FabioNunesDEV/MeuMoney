@@ -1,15 +1,8 @@
 import { Check, Pencil, Plus, X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef } from 'react';
-import type { NaturezaLancamento } from '../api';
 import { classes, dinheiroContabil } from '../comum/formato';
 import { AvisoErro, Botao, Confirmacao, estiloEntrada } from '../comum/ui';
 import type { FormularioLancamento as Formulario } from './useFormularioLancamento';
-
-const abas: { natureza: NaturezaLancamento; rotulo: string }[] = [
-  { natureza: 'Gasto', rotulo: 'Gasto' },
-  { natureza: 'Recebimento', rotulo: 'Recebimento' },
-  { natureza: 'Transferencia', rotulo: 'Transferência' },
-];
 
 const estiloSoLeitura = 'read-only:border-transparent read-only:bg-transparent read-only:px-0';
 
@@ -23,8 +16,9 @@ function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 }
 
 /**
- * Formulário da Movimentação, embaixo da grade como no Money: abas Gasto, Recebimento e Transferência,
- * comandos Novo, Editar, Inserir e Cancelar, e os campos da aba.
+ * Formulário da Movimentação, embaixo da grade como no Money: uma aba por operação do tipo da conta
+ * (Gasto, Recebimento e Transferência na Dinheiro; Cheque, Depósito, Transferência e Retirada na
+ * Corrente), comandos Novo, Editar, Inserir e Cancelar, e os campos da aba.
  */
 export function FormularioLancamento({ f }: { f: Formulario }) {
   const idFavorecidos = useId();
@@ -75,17 +69,17 @@ export function FormularioLancamento({ f }: { f: Formulario }) {
   return (
     <section className="border-t-2 border-secao bg-painel">
       <div role="tablist" aria-label="Tipo de lançamento" className="flex gap-0.5 bg-secao px-2 pt-1">
-        {abas.map((a) => (
+        {f.opcoes?.operacoes.map((a) => (
           <button
-            key={a.natureza}
+            key={a.operacao}
             type="button"
             role="tab"
-            aria-selected={f.aba === a.natureza}
-            disabled={f.modo === 'edicao' && f.aba !== a.natureza}
-            onClick={() => f.trocarAba(a.natureza)}
+            aria-selected={f.aba === a.operacao}
+            disabled={f.modo === 'edicao' && f.aba !== a.operacao}
+            onClick={() => f.trocarAba(a.operacao)}
             className={classes(
               'cursor-pointer rounded-t-md px-4 py-1 disabled:cursor-default disabled:opacity-45',
-              f.aba === a.natureza ? 'bg-painel font-semibold text-texto' : 'text-sobre-barra hover:bg-white/10',
+              f.aba === a.operacao ? 'bg-painel font-semibold text-texto' : 'text-sobre-barra hover:bg-white/10',
             )}
           >
             {a.rotulo}
@@ -136,7 +130,9 @@ export function FormularioLancamento({ f }: { f: Formulario }) {
                   <Linha rotulo="Para">{seletorConta('Para', f.para, f.setPara)}</Linha>
                 </>
               )}
-              <Linha rotulo="Pagar a">{campoTexto(f.favorecido, f.alterarFavorecido, { lista: idFavorecidos, ref: primeiroCampo })}</Linha>
+              <Linha rotulo={f.infoAba?.rotuloFavorecido ?? 'Pagar a'}>
+                {campoTexto(f.favorecido, f.alterarFavorecido, { lista: idFavorecidos, ref: primeiroCampo })}
+              </Linha>
               {!transferencia && (
                 <Linha rotulo="Categoria">
                   <span className="grid grid-cols-2 gap-2">
@@ -148,6 +144,7 @@ export function FormularioLancamento({ f }: { f: Formulario }) {
               <Linha rotulo="Memo">{campoTexto(f.memo, f.setMemo)}</Linha>
             </div>
             <div className="grid content-start gap-2">
+              {f.infoAba?.temNumero && <Linha rotulo="Número">{campoTexto(f.numero, f.setNumero)}</Linha>}
               <Linha rotulo="Data">
                 <input
                   type="date"
