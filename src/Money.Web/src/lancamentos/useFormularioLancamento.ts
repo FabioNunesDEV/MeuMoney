@@ -173,7 +173,7 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
    * Valida o formato e grava. Lançamento novo todo em branco não grava nada e volta ao início. Se uma
    * conta for ficar abaixo do saldo mínimo (ou de zero), guarda a lista em `avisos` para o pop-up de confirmação.
    */
-  async function inserir(confirmarSaldoNegativo = false) {
+  async function inserir(confirmarSaldo = false) {
     if (!editavel || salvando) {
       return;
     }
@@ -216,7 +216,7 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
       memo: memo.trim() || null,
       numero: numero.trim() || null,
       contaPaginaId: conta.id,
-      confirmarSaldoNegativo,
+      confirmarSaldo,
     };
 
     setSalvando(true);

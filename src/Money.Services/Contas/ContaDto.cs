@@ -47,6 +47,9 @@ public sealed record ContaDto(
     string? Comentario,
     decimal? SaldoMinimo)
 {
+    /// <summary>Obtém um valor que indica se o saldo da conta é dívida (Cartão de crédito e Passivo).</summary>
+    public bool RepresentaDivida => this.Tipo.RepresentaDivida();
+
     /// <summary>Obtém um valor que indica se a conta tem Movimentação e Histórico.</summary>
     public bool TemMovimentacao => this.Tipo.TemMovimentacao();
 

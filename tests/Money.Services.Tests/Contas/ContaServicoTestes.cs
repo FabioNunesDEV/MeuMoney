@@ -432,6 +432,18 @@ public class ContaServicoTestes
         Assert.Equal(10.5m, alterada.Disponivel);
     }
 
+    /// <summary>Só cartão de crédito e passivo dizem que o saldo é dívida; a corrente negativa, não.</summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task CriarAsync_RepresentaDivida_SoCartaoEPassivo()
+    {
+        var cartao = await this.Servico.CriarAsync(Dados("Cartão", TipoConta.CartaoCredito, saldo: 500m), CancellationToken.None);
+        var corrente = await this.Servico.CriarAsync(Dados("Banco", TipoConta.Corrente, saldo: -400m), CancellationToken.None);
+
+        Assert.True(cartao.RepresentaDivida);
+        Assert.False(corrente.RepresentaDivida);
+    }
+
     /// <summary>Conta sem saldo mínimo não tem disponível.</summary>
     /// <returns>Tarefa do teste.</returns>
     [Fact]

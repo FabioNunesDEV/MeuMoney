@@ -38,6 +38,8 @@ export interface Conta {
   abreviacao: string | null;
   comentario: string | null;
   saldoMinimo: number | null;
+  /** O saldo da conta é dívida (Cartão de crédito e Passivo). */
+  representaDivida: boolean;
   /** A conta tem Movimentação e Histórico (Dinheiro e Corrente). */
   temMovimentacao: boolean;
   /** Saldo menos o saldo mínimo; nulo sem saldo mínimo. */
@@ -150,7 +152,7 @@ export interface SalvarLancamento {
   numero: string | null;
   /** Conta da página: na transferência, o número fica só na ponta dela. */
   contaPaginaId: string;
-  confirmarSaldoNegativo: boolean;
+  confirmarSaldo: boolean;
 }
 
 /** Conta que ficaria abaixo da referência: o saldo mínimo (quando `saldoMinimo` vem preenchido) ou zero. */

@@ -78,7 +78,7 @@ public class LancamentoServicoTestes
     public async Task ObterMovimentacaoAsync_TransferenciaEntreOutrasContas_IndicaSoAOutraPontaDaConta()
     {
         await this.CriarAsync(Transferencia(this.carteira.Id, this.cofre.Id, 40m));
-        await this.CriarAsync(Transferencia(this.banco.Id, this.carteira.Id, 10m) with { ConfirmarSaldoNegativo = true });
+        await this.CriarAsync(Transferencia(this.banco.Id, this.carteira.Id, 10m) with { ConfirmarSaldo = true });
 
         var noBanco = await this.Servico.ObterMovimentacaoAsync(this.banco.Id, Dia, CancellationToken.None);
 
@@ -239,7 +239,7 @@ public class LancamentoServicoTestes
     [Fact]
     public async Task CriarAsync_SaldoNegativoConfirmado_Grava()
     {
-        var resultado = await this.Servico.CriarAsync(Gasto(this.carteira.Id, 130m) with { ConfirmarSaldoNegativo = true }, CancellationToken.None);
+        var resultado = await this.Servico.CriarAsync(Gasto(this.carteira.Id, 130m) with { ConfirmarSaldo = true }, CancellationToken.None);
 
         Assert.True(resultado.Gravado);
         Assert.Equal(-30m, (await this.Servico.ObterMovimentacaoAsync(this.carteira.Id, Dia, CancellationToken.None)).SaldoFinal);
@@ -250,7 +250,7 @@ public class LancamentoServicoTestes
     [Fact]
     public async Task CriarAsync_RecebimentoEmContaNegativa_NaoPerguntam()
     {
-        await this.CriarAsync(Gasto(this.carteira.Id, 130m) with { ConfirmarSaldoNegativo = true });
+        await this.CriarAsync(Gasto(this.carteira.Id, 130m) with { ConfirmarSaldo = true });
 
         var recebimento = await this.Servico.CriarAsync(Recebimento(this.carteira.Id, 10m), CancellationToken.None);
         var transferencia = await this.Servico.CriarAsync(Transferencia(this.cofre.Id, this.carteira.Id, 5m), CancellationToken.None);
@@ -269,9 +269,9 @@ public class LancamentoServicoTestes
         especial.DefinirSaldoMinimo(-1000m);
         this.contas.Adicionar(especial);
 
-        var dentro = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Cheque, especial.Id, 500m) with { ConfirmarSaldoNegativo = false }, CancellationToken.None);
-        var alem = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Retirada, especial.Id, 800m) with { ConfirmarSaldoNegativo = false }, CancellationToken.None);
-        var entrada = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Deposito, especial.Id, 1m) with { ConfirmarSaldoNegativo = false }, CancellationToken.None);
+        var dentro = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Cheque, especial.Id, 500m) with { ConfirmarSaldo = false }, CancellationToken.None);
+        var alem = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Retirada, especial.Id, 800m) with { ConfirmarSaldo = false }, CancellationToken.None);
+        var entrada = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Deposito, especial.Id, 1m) with { ConfirmarSaldo = false }, CancellationToken.None);
 
         Assert.True(dentro.Gravado);
         Assert.False(alem.Gravado);
@@ -289,7 +289,7 @@ public class LancamentoServicoTestes
         reserva.DefinirSaldoMinimo(500m);
         this.contas.Adicionar(reserva);
 
-        var resultado = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Retirada, reserva.Id, 200m) with { ConfirmarSaldoNegativo = false }, CancellationToken.None);
+        var resultado = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Retirada, reserva.Id, 200m) with { ConfirmarSaldo = false }, CancellationToken.None);
 
         Assert.False(resultado.Gravado);
         Assert.Equal((400m, 500m), (Assert.Single(resultado.Avisos).SaldoFinal, Assert.Single(resultado.Avisos).SaldoMinimo));
@@ -420,12 +420,12 @@ public class LancamentoServicoTestes
     [Fact]
     public async Task Transferencia_NumeroSoNaPontaDaPagina()
     {
-        await this.CriarAsync(Transferencia(this.banco.Id, this.carteira.Id, 50m) with { Numero = "T1", ConfirmarSaldoNegativo = true });
+        await this.CriarAsync(Transferencia(this.banco.Id, this.carteira.Id, 50m) with { Numero = "T1", ConfirmarSaldo = true });
         var pontaCarteira = this.lancamentos.Itens.Single(l => l.ContaId == this.carteira.Id);
 
         await this.Servico.AlterarAsync(
             pontaCarteira.Id,
-            Transferencia(this.banco.Id, this.carteira.Id, 60m) with { ContaPaginaId = this.carteira.Id, ConfirmarSaldoNegativo = true },
+            Transferencia(this.banco.Id, this.carteira.Id, 60m) with { ContaPaginaId = this.carteira.Id, ConfirmarSaldo = true },
             CancellationToken.None);
 
         var noBanco = (await this.Servico.ObterMovimentacaoAsync(this.banco.Id, Dia, CancellationToken.None)).Lancamentos.Single();
@@ -433,6 +433,24 @@ public class LancamentoServicoTestes
         Assert.Equal(("T1", 60m), (noBanco.Numero, noBanco.Valor));
         Assert.Null(naCarteira.Numero);
         Assert.Equal(OperacaoLancamento.Transferencia, noBanco.Operacao);
+    }
+
+    /// <summary>Sem operação, criar e alterar recusam o lançamento, sem gravar.</summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task SemOperacao_CriarEAlterar_LancaRegraNegocio()
+    {
+        await this.CriarAsync(Gasto(this.carteira.Id, 10m));
+        var gravacoes = this.unidade.Gravacoes;
+
+        var aoCriar = await Assert.ThrowsAsync<RegraNegocioException>(
+            () => this.Servico.CriarAsync(Gasto(this.carteira.Id, 10m) with { Operacao = null }, CancellationToken.None));
+        var aoAlterar = await Assert.ThrowsAsync<RegraNegocioException>(
+            () => this.Servico.AlterarAsync(this.lancamentos.Itens[0].Id, Gasto(this.carteira.Id, 20m) with { Operacao = null }, CancellationToken.None));
+
+        Assert.Equal("Informe a operação do lançamento.", aoCriar.Message);
+        Assert.Equal("Informe a operação do lançamento.", aoAlterar.Message);
+        Assert.Equal(gravacoes, this.unidade.Gravacoes);
     }
 
     /// <summary>A operação não muda na alteração.</summary>

@@ -177,19 +177,20 @@ public sealed class LancamentoServico(
 
     /// <summary>
     /// Inclui uma saída, uma entrada ou uma transferência. Na transferência, o número fica só na ponta da
-    /// conta da página. Se alguma conta ficar abaixo do saldo mínimo (ou de zero) e não houver confirmação, nada é gravado e o
-    /// resultado traz as contas.
+    /// conta da página. Se alguma conta ficar abaixo do saldo mínimo (ou de zero) e não houver
+    /// confirmação, nada é gravado e o resultado traz as contas.
     /// </summary>
     /// <param name="dados">Dados do formulário.</param>
     /// <param name="cancellationToken">Cancela a gravação.</param>
     /// <returns>Gravado, ou as contas que pedem confirmação.</returns>
     public async Task<ResultadoLancamentoDto> CriarAsync(SalvarLancamentoDto dados, CancellationToken cancellationToken)
     {
+        var operacao = OperacaoInformada(dados);
         var conta = await this.ObterContaAsync(dados.ContaId, cancellationToken);
         var somas = await lancamentos.SomarEfeitosPorContaAsync(cancellationToken);
         var digitados = await this.ResolverDadosAsync(dados, cancellationToken);
         var novos = new List<(Conta Conta, Lancamento Lancamento)>();
-        if (dados.Operacao == OperacaoLancamento.Transferencia)
+        if (operacao == OperacaoLancamento.Transferencia)
         {
             var para = await this.ObterContaDestinoAsync(dados, cancellationToken);
             var (saida, entrada) = Lancamento.CriarTransferencia(conta, para, digitados);
@@ -199,12 +200,12 @@ public sealed class LancamentoServico(
         }
         else
         {
-            novos.Add((conta, Lancamento.Criar(conta, dados.Operacao, digitados)));
+            novos.Add((conta, Lancamento.Criar(conta, operacao, digitados)));
         }
 
         var variacoes = novos.Select(n => (n.Conta, Variacao: n.Lancamento.EfeitoNoSaldo));
         var avisos = VerificarSaldos(variacoes, somas);
-        if (avisos.Count > 0 && !dados.ConfirmarSaldoNegativo)
+        if (avisos.Count > 0 && !dados.ConfirmarSaldo)
         {
             return new ResultadoLancamentoDto(false, avisos);
         }
@@ -220,8 +221,8 @@ public sealed class LancamentoServico(
 
     /// <summary>
     /// Altera um lançamento; na transferência, as duas pontas, e o número só na ponta escolhida (a da
-    /// página). Se alguma conta ficar abaixo do saldo mínimo (ou de zero) e não houver confirmação, nada é gravado e o resultado
-    /// traz as contas.
+    /// página). Se alguma conta ficar abaixo do saldo mínimo (ou de zero) e não houver confirmação, nada
+    /// é gravado e o resultado traz as contas.
     /// </summary>
     /// <param name="id">Id do lançamento (qualquer ponta, na transferência).</param>
     /// <param name="dados">Dados do formulário.</param>
@@ -230,7 +231,7 @@ public sealed class LancamentoServico(
     public async Task<ResultadoLancamentoDto> AlterarAsync(Guid id, SalvarLancamentoDto dados, CancellationToken cancellationToken)
     {
         var lancamento = await this.ObterLancamentoAsync(id, cancellationToken);
-        if (dados.Operacao != lancamento.Operacao)
+        if (OperacaoInformada(dados) != lancamento.Operacao)
         {
             throw new RegraNegocioException("A operação do lançamento não muda na alteração.");
         }
@@ -275,7 +276,7 @@ public sealed class LancamentoServico(
             Conta: c,
             Variacao: pontas.Where(p => p.ContaId == c.Id).Sum(p => p.EfeitoNoSaldo) - antes.Where(a => a.ContaId == c.Id).Sum(a => a.Efeito)));
         var avisos = VerificarSaldos(variacoes, somas);
-        if (avisos.Count > 0 && !dados.ConfirmarSaldoNegativo)
+        if (avisos.Count > 0 && !dados.ConfirmarSaldo)
         {
             // Sem gravar, as alterações feitas em memória morrem com o escopo da requisição.
             return new ResultadoLancamentoDto(false, avisos);
@@ -352,6 +353,14 @@ public sealed class LancamentoServico(
         }
 
         await unidadeDeTrabalho.SalvarAlteracoesAsync(cancellationToken);
+    }
+
+    /// <summary>Devolve a operação do formulário, recusando o lançamento que chega sem ela.</summary>
+    /// <param name="dados">Dados do formulário.</param>
+    /// <returns>A operação informada.</returns>
+    private static OperacaoLancamento OperacaoInformada(SalvarLancamentoDto dados)
+    {
+        return dados.Operacao ?? throw new RegraNegocioException("Informe a operação do lançamento.");
     }
 
     /// <summary>

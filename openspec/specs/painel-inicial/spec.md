@@ -15,7 +15,9 @@ contas abertas, com os mesmos valores do gerenciador de contas.
 - **THEN** a página mostra um total em reais e um total em dólares, separados
 
 ### Requirement: Dívidas e distribuição por tipo
-Havendo contas com saldo negativo na moeda principal, a página SHALL exibir o total das dívidas.
+Havendo contas Cartão de crédito ou Passivo com saldo devedor na moeda principal, a página SHALL
+exibir o total das dívidas. O saldo negativo de outros tipos (como a conta corrente dentro do limite)
+MUST NOT entrar nas dívidas.
 A página SHALL mostrar como o saldo positivo da moeda principal se divide entre os tipos de conta,
 em barra proporcional com a porcentagem de cada tipo. A moeda principal é a primeira dos totais
 (o real, quando houver conta em reais).
@@ -27,6 +29,10 @@ em barra proporcional com a porcentagem de cada tipo. A moeda principal é a pri
 #### Scenario: Dívidas
 - **WHEN** existe um cartão de crédito em reais com saldo devedor 500,00
 - **THEN** a página mostra dívidas de (R$ 500,00), em vermelho e negrito
+
+#### Scenario: Conta corrente negativa não é dívida
+- **WHEN** existem em reais um cartão de crédito com saldo devedor 500,00 e uma conta corrente com saldo (R$ 400,00)
+- **THEN** a página mostra dívidas de (R$ 500,00), sem a conta corrente
 
 ### Requirement: Contas favoritas
 A página Início SHALL listar as contas abertas marcadas como favoritas, com ícone do tipo, nome,
