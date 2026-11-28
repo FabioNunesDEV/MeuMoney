@@ -11,10 +11,12 @@ namespace Money.Domain.Lancamentos;
 /// <param name="CategoriaId">Id da categoria; obrigatório fora da transferência.</param>
 /// <param name="SubcategoriaId">Id da subcategoria, opcional.</param>
 /// <param name="Memo">Observação livre, opcional.</param>
+/// <param name="Numero">Número do lançamento (cheque, depósito...), opcional.</param>
 public sealed record DadosLancamento(
     DateOnly Data,
     decimal Valor,
     Guid FavorecidoId,
     Guid? CategoriaId,
     Guid? SubcategoriaId,
-    string? Memo);
+    string? Memo,
+    string? Numero = null);

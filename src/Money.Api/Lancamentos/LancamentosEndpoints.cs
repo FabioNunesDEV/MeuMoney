@@ -16,8 +16,8 @@ internal static class LancamentosEndpoints
     /// <param name="api">Grupo "/api".</param>
     public static void MapLancamentos(this RouteGroupBuilder api)
     {
-        api.MapGet("/contas/{id:guid}/lancamentos", (Guid id, LancamentoServico servico, CancellationToken ct) =>
-            servico.ObterMovimentacaoAsync(id, ct));
+        api.MapGet("/contas/{id:guid}/lancamentos", (Guid id, DateOnly hoje, LancamentoServico servico, CancellationToken ct) =>
+            servico.ObterMovimentacaoAsync(id, hoje, ct));
         api.MapGet("/contas/{id:guid}/historico", (Guid id, DateOnly? de, DateOnly ate, LancamentoServico servico, CancellationToken ct) =>
             servico.ObterHistoricoAsync(id, de, ate, ct));
 

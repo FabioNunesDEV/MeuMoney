@@ -1,7 +1,7 @@
 import { ListOrdered, MoreHorizontal, Plus } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useState } from 'react';
 import { api, type Conta, type Lancamento } from '../api';
-import { classes, dataParaTexto, dinheiro } from '../comum/formato';
+import { classes, dataParaTexto, dinheiro, hojeIso } from '../comum/formato';
 import { Botao, Confirmacao, estiloEntrada, MenuBotao, MenuContexto, Popup, ValorSaldo } from '../comum/ui';
 import { useDados } from '../comum/useDados';
 import { executarComAviso } from '../contas/acoes';
@@ -39,12 +39,25 @@ function navegar(evento: KeyboardEvent<HTMLTableRowElement>) {
 
 /**
  * Movimentação da conta, como no Money: a grade dos lançamentos com o saldo linha a linha e, embaixo,
- * o formulário em abas. `aoMudar` recarrega a conta (saldo do rodapé) depois de cada gravação.
+ * o formulário em abas. Colunas e abas vêm das operações do tipo da conta. `aoMudar` recarrega a conta
+ * depois de cada gravação; `aoCarregar` leva o saldo de hoje e o final ao rodapé da página.
  */
-export function Movimentacao(props: { conta: Conta; aoMudar: () => Promise<void>; abrirConta: (id: string) => void }) {
-  const { conta } = props;
-  const [movimentacao, recarregarMovimentacao] = useDados(() => api.movimentacao(conta.id), [conta.id]);
+export function Movimentacao(props: {
+  conta: Conta;
+  aoMudar: () => Promise<void>;
+  abrirConta: (id: string) => void;
+  aoCarregar: (saldos: { contaId: string; hoje: number; final: number }) => void;
+}) {
+  const { conta, aoCarregar } = props;
+  const hoje = hojeIso();
+  const [movimentacao, recarregarMovimentacao] = useDados(() => api.movimentacao(conta.id, hoje), [conta.id, hoje]);
   const [opcoes, recarregarOpcoes] = useDados(() => api.opcoesLancamento(conta.id), [conta.id]);
+
+  useEffect(() => {
+    if (movimentacao) {
+      aoCarregar({ contaId: movimentacao.contaId, hoje: movimentacao.saldoHoje, final: movimentacao.saldoFinal });
+    }
+  }, [movimentacao, aoCarregar]);
   const [mover, setMover] = useState<Lancamento | null>(null);
   const [excluir, setExcluir] = useState<Lancamento | null>(null);
   const [destino, setDestino] = useState('');
@@ -79,6 +92,10 @@ export function Movimentacao(props: { conta: Conta; aoMudar: () => Promise<void>
   };
   const destinos = (opcoes?.contas ?? []).filter((c) => c.id !== conta.id && c.id !== mover?.outraContaId);
   const linhas = movimentacao?.lancamentos ?? [];
+  const temNumero = opcoes?.operacoes.some((o) => o.temNumero) ?? false;
+  // A linha grossa fica sob o último lançamento até hoje, quando há algum depois dele (a grade vem em ordem de data).
+  const ultimoAteHoje = linhas.filter((l) => l.data <= hoje).length - 1;
+  const divisaFuturos = ultimoAteHoje >= 0 && ultimoAteHoje < linhas.length - 1 ? ultimoAteHoje : -1;
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-borda bg-painel">
@@ -86,14 +103,15 @@ export function Movimentacao(props: { conta: Conta; aoMudar: () => Promise<void>
         <table className="w-full border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-secao text-[11.5px] text-sobre-barra">
             <tr>
+              {temNumero && <th className="w-20 px-2 py-1 font-semibold">Núm.</th>}
               <th className="w-24 px-2 py-1 font-semibold">Data</th>
               <th className="px-2 py-1 font-semibold">Favorecido</th>
               <th className="px-2 py-1 font-semibold max-[820px]:hidden">Categoria</th>
               <th className="w-8 px-1 py-1 text-center font-semibold" title="Situação">
                 C
               </th>
-              <th className="w-28 px-2 py-1 text-right font-semibold">Gastar</th>
-              <th className="w-28 px-2 py-1 text-right font-semibold">Receber</th>
+              <th className="w-28 px-2 py-1 text-right font-semibold">{opcoes?.rotuloSaida}</th>
+              <th className="w-28 px-2 py-1 text-right font-semibold">{opcoes?.rotuloEntrada}</th>
               <th className="w-32 px-2 py-1 text-right font-semibold">Saldo</th>
               <th className="w-9">
                 <span className="sr-only">Ações</span>
@@ -101,7 +119,7 @@ export function Movimentacao(props: { conta: Conta; aoMudar: () => Promise<void>
             </tr>
           </thead>
           <tbody>
-            {linhas.map((l) => {
+            {linhas.map((l, indice) => {
               const nulo = l.situacao === 'Nulo';
               const saida = l.tipo === 'Gasto' || l.tipo === 'TransferenciaSaida';
               const valor = <span className={classes('tabular-nums', nulo && 'text-fraco line-through')}>{dinheiro(l.valor, conta.moeda)}</span>;
@@ -121,10 +139,12 @@ export function Movimentacao(props: { conta: Conta; aoMudar: () => Promise<void>
                       navegar(evento);
                     }}
                     className={classes(
-                      'group cursor-default border-b border-borda outline-none focus-visible:bg-realce-fundo',
+                      'group cursor-default border-b outline-none focus-visible:bg-realce-fundo',
+                      indice === divisaFuturos ? 'border-b-2 border-b-secao' : 'border-borda',
                       f.escolhido?.id === l.id ? 'bg-realce-fundo' : 'hover:bg-fundo',
                     )}
                   >
+                    {temNumero && <td className="max-w-0 truncate px-2 py-1 tabular-nums">{l.numero}</td>}
                     <td className="px-2 py-1 tabular-nums">{dataParaTexto(l.data)}</td>
                     <td className="max-w-0 truncate px-2 py-1">
                       {l.nomeFavorecido}
@@ -158,7 +178,7 @@ export function Movimentacao(props: { conta: Conta; aoMudar: () => Promise<void>
               <ListOrdered className="size-6" aria-hidden />
             </span>
             <p className="font-semibold">Nenhum lançamento nesta conta</p>
-            <p className="text-suave">Use Novo para registrar o primeiro gasto, recebimento ou transferência.</p>
+            <p className="text-suave">Use Novo para registrar o primeiro lançamento.</p>
             {!conta.encerrada && (
               <Botao variante="primario" icone={Plus} className="mt-2" onClick={f.novo}>
                 Novo lançamento
@@ -194,7 +214,7 @@ export function Movimentacao(props: { conta: Conta; aoMudar: () => Promise<void>
           }
         >
           {destinos.length === 0 ? (
-            <p className="text-suave">Não há outra conta Dinheiro aberta na mesma moeda para receber o lançamento.</p>
+            <p className="text-suave">Não há outra conta aberta, com movimentação e na mesma moeda, para receber o lançamento.</p>
           ) : (
             <label className="grid gap-1">
               <span className="text-[11.5px] font-semibold text-suave">Conta de destino</span>

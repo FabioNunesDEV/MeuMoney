@@ -37,8 +37,9 @@ test('Editar leva aos Detalhes, que gravam os campos complementares', async ({ j
   await expect(janela.getByText('"Banco" foi alterada.')).toBeVisible();
   await expect(form.getByRole('button', { name: 'Salvar' })).toBeDisabled();
 
-  // Reabrir a conta lê de novo o que foi gravado.
+  // Reabrir a conta lê de novo o que foi gravado; a Corrente abre na Movimentação.
   await abrirConta(janela, 'Banco');
+  await janela.getByRole('button', { name: 'Detalhes', exact: true }).click();
   await expect(form.getByLabel('Número da conta')).toHaveValue('1234-5');
   await expect(form.getByLabel('Abreviação')).toHaveValue('Bco');
   await expect(form.getByLabel('Saldo mínimo')).toHaveValue('50,00');
@@ -58,6 +59,7 @@ test('Detalhes da conta Dinheiro não têm saldo mínimo', async ({ janela }) =>
 test('Detalhes mostram a recusa no formulário e Desfazer volta ao gravado', async ({ janela }) => {
   await criarConta(janela, { tipo: 'Corrente', nome: 'Banco', saldoInformado: 0, comentario: 'Original' });
   await abrirConta(janela, 'Banco');
+  await janela.getByRole('button', { name: 'Detalhes', exact: true }).click();
   const form = detalhes(janela);
 
   await form.getByLabel('Nome', { exact: true }).fill('');

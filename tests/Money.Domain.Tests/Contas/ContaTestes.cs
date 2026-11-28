@@ -181,11 +181,14 @@ public class ContaTestes
         Assert.True(conta.Favorita);
     }
 
-    /// <summary>Conta Dinheiro aberta aceita lançamento.</summary>
-    [Fact]
-    public void GarantirAceitaLancamento_DinheiroAberta_NaoLanca()
+    /// <summary>Contas Dinheiro e Corrente abertas aceitam lançamento.</summary>
+    /// <param name="tipo">Tipo com movimentação.</param>
+    [Theory]
+    [InlineData(TipoConta.Dinheiro)]
+    [InlineData(TipoConta.Corrente)]
+    public void GarantirAceitaLancamento_TipoComMovimentacaoAberta_NaoLanca(TipoConta tipo)
     {
-        var conta = new Conta(TipoConta.Dinheiro, "Carteira", "BRL", 0m);
+        var conta = new Conta(tipo, "Conta", "BRL", 0m);
 
         var erro = Record.Exception(conta.GarantirAceitaLancamento);
 
@@ -202,15 +205,15 @@ public class ContaTestes
         Assert.Throws<RegraNegocioException>(conta.GarantirAceitaLancamento);
     }
 
-    /// <summary>Por enquanto, só conta Dinheiro tem movimentação.</summary>
+    /// <summary>Tipo sem movimentação não aceita lançamento.</summary>
     [Fact]
-    public void GarantirAceitaLancamento_OutroTipo_LancaRegraNegocio()
+    public void GarantirAceitaLancamento_TipoSemMovimentacao_LancaRegraNegocio()
     {
-        var conta = new Conta(TipoConta.Corrente, "Banco", "BRL", 0m);
+        var conta = new Conta(TipoConta.Poupanca, "Reserva", "BRL", 0m);
 
         var erro = Assert.Throws<RegraNegocioException>(conta.GarantirAceitaLancamento);
 
-        Assert.Equal("Por enquanto, só conta Dinheiro tem movimentação.", erro.Message);
+        Assert.Equal("Este tipo de conta ainda não tem movimentação.", erro.Message);
     }
 
     /// <summary>Os complementos ficam sem os espaços das pontas; vazio ou só espaços fica sem valor.</summary>

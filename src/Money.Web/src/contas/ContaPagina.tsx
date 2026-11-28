@@ -30,7 +30,7 @@ function acoesMenuContas(contas: Conta[], atual: string, voltar: () => void, abr
   return acoes;
 }
 
-/** Página de uma conta, como no Money: Movimentação (só na conta Dinheiro, por ora), Detalhes e Histórico. */
+/** Página de uma conta, como no Money: Movimentação (nos tipos que a têm), Detalhes e Histórico. */
 export function ContaPagina({ id, voltar, abrirConta }: { id: string; voltar: () => void; abrirConta: (id: string) => void }) {
   const [conta, recarregar] = useDados(() => api.conta(id), [id]);
   const [todas] = useDados(() => api.gerenciador(true), []);
@@ -38,12 +38,14 @@ export function ContaPagina({ id, voltar, abrirConta }: { id: string; voltar: ()
   // O Editar pede o foco no Nome dos Detalhes; cada Desfazer remonta os Detalhes com os valores gravados.
   const [focarNome, setFocarNome] = useState(false);
   const [desfeitos, setDesfeitos] = useState(0);
+  // Saldos que a Movimentação informa ao carregar, para o rodapé.
+  const [saldos, setSaldos] = useState<{ contaId: string; hoje: number; final: number } | null>(null);
 
   if (!conta) {
     return <Pagina titulo="Conta" painel={null} children={null} />;
   }
 
-  const temMovimentacao = conta.tipo === 'Dinheiro';
+  const temMovimentacao = conta.temMovimentacao;
   const visao: Visao = escolhida ?? (temMovimentacao ? 'movimentacao' : 'detalhes');
   const acoes = acoesDaConta(
     conta,
@@ -125,13 +127,27 @@ export function ContaPagina({ id, voltar, abrirConta }: { id: string; voltar: ()
         </>
       }
       rodape={
-        <>
-          <span className="font-semibold">{visao === 'movimentacao' ? 'Saldo final:' : 'Saldo:'}</span>
-          <ValorSaldo valor={conta.saldo} moeda={conta.moeda} />
-        </>
+        // Ao trocar de conta, os saldos da anterior não aparecem até a Movimentação nova carregar.
+        visao === 'movimentacao' && saldos?.contaId === conta.id ? (
+          <>
+            <span className="flex items-center gap-2">
+              <span className="font-semibold">Saldo de hoje:</span>
+              <ValorSaldo valor={saldos.hoje} moeda={conta.moeda} />
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="font-semibold">Saldo final:</span>
+              <ValorSaldo valor={saldos.final} moeda={conta.moeda} />
+            </span>
+          </>
+        ) : (
+          <span className="flex items-center gap-2">
+            <span className="font-semibold">Saldo:</span>
+            <ValorSaldo valor={conta.saldo} moeda={conta.moeda} />
+          </span>
+        )
       }
     >
-      {visao === 'movimentacao' && <Movimentacao conta={conta} aoMudar={recarregar} abrirConta={abrirConta} />}
+      {visao === 'movimentacao' && <Movimentacao conta={conta} aoMudar={recarregar} abrirConta={abrirConta} aoCarregar={setSaldos} />}
       {visao === 'historico' && (
         <Suspense fallback={<p className="text-suave">Carregando…</p>}>
           <Historico conta={conta} irParaMovimentacao={() => setVisao('movimentacao')} />

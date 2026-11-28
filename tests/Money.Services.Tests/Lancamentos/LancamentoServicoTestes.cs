@@ -23,12 +23,14 @@ public class LancamentoServicoTestes
     private readonly UnidadeDeTrabalhoFake unidade = new();
     private readonly Conta carteira = new(TipoConta.Dinheiro, "Carteira", "BRL", 100m);
     private readonly Conta cofre = new(TipoConta.Dinheiro, "Cofre", "BRL", 0m);
+    private readonly Conta banco = new(TipoConta.Corrente, "Banco", "BRL", 0m);
 
-    /// <summary>Inicia uma nova instância da classe <see cref="LancamentoServicoTestes"/>, com duas contas Dinheiro.</summary>
+    /// <summary>Inicia uma nova instância da classe <see cref="LancamentoServicoTestes"/>, com duas contas Dinheiro e uma Corrente.</summary>
     public LancamentoServicoTestes()
     {
         this.contas.Adicionar(this.carteira);
         this.contas.Adicionar(this.cofre);
+        this.contas.Adicionar(this.banco);
     }
 
     private LancamentoServico Servico => new(
@@ -42,7 +44,7 @@ public class LancamentoServicoTestes
         await this.CriarAsync(Gasto(this.carteira.Id, 30m));
         await this.CriarAsync(Recebimento(this.carteira.Id, 50m) with { Data = Dia.AddDays(1) });
 
-        var movimentacao = await this.Servico.ObterMovimentacaoAsync(this.carteira.Id, CancellationToken.None);
+        var movimentacao = await this.Servico.ObterMovimentacaoAsync(this.carteira.Id, Dia, CancellationToken.None);
 
         Assert.Equal([70m, 120m], movimentacao.Lancamentos.Select(l => l.SaldoApos));
         Assert.Equal(120m, movimentacao.SaldoFinal);
@@ -57,14 +59,30 @@ public class LancamentoServicoTestes
     {
         await this.CriarAsync(Transferencia(this.carteira.Id, this.cofre.Id, 40m));
 
-        var naCarteira = await this.Servico.ObterMovimentacaoAsync(this.carteira.Id, CancellationToken.None);
-        var noCofre = await this.Servico.ObterMovimentacaoAsync(this.cofre.Id, CancellationToken.None);
+        var naCarteira = await this.Servico.ObterMovimentacaoAsync(this.carteira.Id, Dia, CancellationToken.None);
+        var noCofre = await this.Servico.ObterMovimentacaoAsync(this.cofre.Id, Dia, CancellationToken.None);
 
         Assert.Equal(60m, naCarteira.SaldoFinal);
         Assert.Equal(40m, noCofre.SaldoFinal);
         Assert.Equal("Cofre", naCarteira.Lancamentos.Single().NomeOutraConta);
         Assert.Equal("Carteira", noCofre.Lancamentos.Single().NomeOutraConta);
         Assert.Null(naCarteira.Lancamentos.Single().NomeCategoria);
+    }
+
+    /// <summary>
+    /// Uma transferência entre duas outras contas não atrapalha a movimentação da conta: cada linha
+    /// indica só a conta do outro lado da sua própria transferência.
+    /// </summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task ObterMovimentacaoAsync_TransferenciaEntreOutrasContas_IndicaSoAOutraPontaDaConta()
+    {
+        await this.CriarAsync(Transferencia(this.carteira.Id, this.cofre.Id, 40m));
+        await this.CriarAsync(Transferencia(this.banco.Id, this.carteira.Id, 10m) with { ConfirmarSaldoNegativo = true });
+
+        var noBanco = await this.Servico.ObterMovimentacaoAsync(this.banco.Id, Dia, CancellationToken.None);
+
+        Assert.Equal("Carteira", Assert.Single(noBanco.Lancamentos).NomeOutraConta);
     }
 
     /// <summary>Gasto sem categoria é recusado; subcategoria é opcional.</summary>
@@ -103,14 +121,16 @@ public class LancamentoServicoTestes
         await this.CriarAsync(Gasto(this.carteira.Id, 70m) with { NomeFavorecido = "Posto", NomeCategoria = "Carro", NomeSubcategoria = "Óleo", Data = Dia.AddDays(-5) });
         await this.CriarAsync(Gasto(this.carteira.Id, 15m) with { NomeFavorecido = "Posto", NomeCategoria = "Carro", NomeSubcategoria = "Combustível" });
         this.contas.Adicionar(new Conta(TipoConta.Dinheiro, "Dólares", "USD", 0m));
-        this.contas.Adicionar(new Conta(TipoConta.Corrente, "Banco", "BRL", 0m));
+        this.contas.Adicionar(new Conta(TipoConta.Poupanca, "Reserva", "BRL", 0m));
 
         var opcoes = await this.Servico.ObterOpcoesAsync(this.carteira.Id, CancellationToken.None);
 
         var posto = opcoes.Favorecidos.Single(f => f.Nome == "Posto");
         Assert.Equal(("Carro", "Combustível", 15m), (posto.UltimaCategoria, posto.UltimaSubcategoria, posto.UltimoValor));
         Assert.Equal(["Combustível", "Óleo"], opcoes.Categorias.Single(c => c.Nome == "Carro").Subcategorias);
-        Assert.Equal(["Carteira", "Cofre"], opcoes.Contas.Select(c => c.Nome));
+
+        // Outra moeda e tipo sem movimentação ficam de fora; a Corrente entra.
+        Assert.Equal(["Banco", "Carteira", "Cofre"], opcoes.Contas.Select(c => c.Nome));
     }
 
     /// <summary>Alterar uma ponta da transferência altera as duas.</summary>
@@ -221,7 +241,7 @@ public class LancamentoServicoTestes
         var resultado = await this.Servico.CriarAsync(Gasto(this.carteira.Id, 130m) with { ConfirmarSaldoNegativo = true }, CancellationToken.None);
 
         Assert.True(resultado.Gravado);
-        Assert.Equal(-30m, (await this.Servico.ObterMovimentacaoAsync(this.carteira.Id, CancellationToken.None)).SaldoFinal);
+        Assert.Equal(-30m, (await this.Servico.ObterMovimentacaoAsync(this.carteira.Id, Dia, CancellationToken.None)).SaldoFinal);
     }
 
     /// <summary>Recebimento numa conta negativa não pede confirmação; transferência confere só a conta De.</summary>
@@ -316,14 +336,107 @@ public class LancamentoServicoTestes
         Assert.Empty(historico.Pontos);
     }
 
+    /// <summary>Opções da Corrente trazem as quatro operações, os rótulos e o próximo número de cada uma, só desta conta.</summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task ObterOpcoesAsync_Corrente_OperacoesComProximoNumeroPorOperacaoEConta()
+    {
+        var outroBanco = new Conta(TipoConta.Corrente, "Outro banco", "BRL", 0m);
+        this.contas.Adicionar(outroBanco);
+        await this.CriarAsync(Lancar(OperacaoLancamento.Cheque, this.banco.Id, 10m, "CHK01"));
+
+        // A ordem de registro vem do Guid v7, que só distingue milissegundos: os cheques não podem nascer juntos.
+        await Task.Delay(5);
+        await this.CriarAsync(Lancar(OperacaoLancamento.Cheque, this.banco.Id, 10m, "CHK02"));
+        await this.CriarAsync(Lancar(OperacaoLancamento.Deposito, this.banco.Id, 10m, "1"));
+        await this.CriarAsync(Lancar(OperacaoLancamento.Cheque, outroBanco.Id, 10m, "X9"));
+
+        var opcoes = await this.Servico.ObterOpcoesAsync(this.banco.Id, CancellationToken.None);
+
+        Assert.Equal(
+            [("Cheque", "CHK03"), ("Depósito", "2"), ("Transferência", null), ("Retirada", null)],
+            opcoes.Operacoes.Select(o => (o.Rotulo, o.ProximoNumero)));
+        Assert.All(opcoes.Operacoes, o => Assert.True(o.TemNumero));
+        Assert.Equal("De", opcoes.Operacoes.Single(o => o.Operacao == OperacaoLancamento.Deposito).RotuloFavorecido);
+        Assert.Equal(("Pagamento", "Depósito"), (opcoes.RotuloSaida, opcoes.RotuloEntrada));
+        Assert.Equal(["Banco", "Carteira", "Cofre", "Outro banco"], opcoes.Contas.Select(c => c.Nome));
+    }
+
+    /// <summary>Opções da Dinheiro mantêm as três abas, sem número, com Gastar e Receber.</summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task ObterOpcoesAsync_Dinheiro_TresOperacoesSemNumero()
+    {
+        var opcoes = await this.Servico.ObterOpcoesAsync(this.carteira.Id, CancellationToken.None);
+
+        Assert.Equal(
+            [OperacaoLancamento.Gasto, OperacaoLancamento.Recebimento, OperacaoLancamento.Transferencia],
+            opcoes.Operacoes.Select(o => o.Operacao));
+        Assert.All(opcoes.Operacoes, o => Assert.False(o.TemNumero));
+        Assert.Equal(("Gastar", "Receber"), (opcoes.RotuloSaida, opcoes.RotuloEntrada));
+    }
+
+    /// <summary>
+    /// Transferência da Corrente para a Dinheiro guarda o número só na ponta da Corrente; alterar pelo lado
+    /// da Dinheiro não apaga o número da Corrente.
+    /// </summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task Transferencia_NumeroSoNaPontaDaPagina()
+    {
+        await this.CriarAsync(Transferencia(this.banco.Id, this.carteira.Id, 50m) with { Numero = "T1", ConfirmarSaldoNegativo = true });
+        var pontaCarteira = this.lancamentos.Itens.Single(l => l.ContaId == this.carteira.Id);
+
+        await this.Servico.AlterarAsync(
+            pontaCarteira.Id,
+            Transferencia(this.banco.Id, this.carteira.Id, 60m) with { ContaPaginaId = this.carteira.Id, ConfirmarSaldoNegativo = true },
+            CancellationToken.None);
+
+        var noBanco = (await this.Servico.ObterMovimentacaoAsync(this.banco.Id, Dia, CancellationToken.None)).Lancamentos.Single();
+        var naCarteira = (await this.Servico.ObterMovimentacaoAsync(this.carteira.Id, Dia, CancellationToken.None)).Lancamentos.Single();
+        Assert.Equal(("T1", 60m), (noBanco.Numero, noBanco.Valor));
+        Assert.Null(naCarteira.Numero);
+        Assert.Equal(OperacaoLancamento.Transferencia, noBanco.Operacao);
+    }
+
+    /// <summary>A operação não muda na alteração.</summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task AlterarAsync_OutraOperacao_LancaRegraNegocio()
+    {
+        await this.CriarAsync(Lancar(OperacaoLancamento.Cheque, this.banco.Id, 10m, "CHK01"));
+
+        var erro = await Assert.ThrowsAsync<RegraNegocioException>(
+            () => this.Servico.AlterarAsync(this.lancamentos.Itens[0].Id, Lancar(OperacaoLancamento.Retirada, this.banco.Id, 10m), CancellationToken.None));
+
+        Assert.Equal("A operação do lançamento não muda na alteração.", erro.Message);
+    }
+
+    /// <summary>O saldo de hoje deixa de fora os lançamentos com data depois de hoje.</summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task ObterMovimentacaoAsync_LancamentoFuturo_SaldoHojeSemEle()
+    {
+        await this.CriarAsync(Lancar(OperacaoLancamento.Deposito, this.banco.Id, 1000m));
+        await this.CriarAsync(Lancar(OperacaoLancamento.Cheque, this.banco.Id, 300m) with { Data = Dia.AddDays(5) });
+
+        var movimentacao = await this.Servico.ObterMovimentacaoAsync(this.banco.Id, Dia, CancellationToken.None);
+
+        Assert.Equal((1000m, 700m), (movimentacao.SaldoHoje, movimentacao.SaldoFinal));
+    }
+
+    // A Corrente começa zerada: as saídas já vão confirmadas para não parar no aviso de saldo negativo.
+    private static SalvarLancamentoDto Lancar(OperacaoLancamento operacao, Guid contaId, decimal valor, string? numero = null) =>
+        new(operacao, contaId, null, Dia, valor, "Padaria", "Alimentação", null, null, numero, contaId, true);
+
     private static SalvarLancamentoDto Gasto(Guid contaId, decimal valor) =>
-        new(NaturezaLancamento.Gasto, contaId, null, Dia, valor, "Padaria", "Alimentação", "Pão", null, false);
+        new(OperacaoLancamento.Gasto, contaId, null, Dia, valor, "Padaria", "Alimentação", "Pão", null, null, contaId, false);
 
     private static SalvarLancamentoDto Recebimento(Guid contaId, decimal valor) =>
-        new(NaturezaLancamento.Recebimento, contaId, null, Dia, valor, "Salário", "Renda", null, null, false);
+        new(OperacaoLancamento.Recebimento, contaId, null, Dia, valor, "Salário", "Renda", null, null, null, contaId, false);
 
     private static SalvarLancamentoDto Transferencia(Guid de, Guid para, decimal valor) =>
-        new(NaturezaLancamento.Transferencia, de, para, Dia, valor, "Transferência", null, null, null, false);
+        new(OperacaoLancamento.Transferencia, de, para, Dia, valor, "Transferência", null, null, null, null, de, false);
 
     private async Task CriarAsync(SalvarLancamentoDto dados)
     {

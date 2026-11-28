@@ -8,18 +8,20 @@ using Money.Domain.Contas;
 namespace Money.Domain.Lancamentos;
 
 /// <summary>
-/// Movimento de dinheiro numa conta: gasto, recebimento ou uma das pontas de uma transferência.
-/// O valor é sempre positivo; o tipo diz se ele entra ou sai.
+/// Movimento de dinheiro numa conta: uma saída, uma entrada ou uma das pontas de uma transferência,
+/// registrada numa das operações do tipo da conta. O valor é sempre positivo; o tipo diz se ele entra
+/// ou sai.
 /// </summary>
 public sealed class Lancamento : Entidade
 {
     /// <summary>Tamanho máximo do memo.</summary>
     public const int TamanhoMaximoMemo = 255;
 
-    private Lancamento(Conta conta, TipoLancamento tipo, Guid? transferenciaId)
+    private Lancamento(Conta conta, OperacaoLancamento operacao, TipoLancamento tipo, Guid? transferenciaId)
     {
         conta.GarantirAceitaLancamento();
         this.ContaId = conta.Id;
+        this.Operacao = operacao;
         this.Tipo = tipo;
         this.TransferenciaId = transferenciaId;
     }
@@ -31,8 +33,14 @@ public sealed class Lancamento : Entidade
     /// <summary>Obtém o Id da conta do lançamento.</summary>
     public Guid ContaId { get; private set; }
 
-    /// <summary>Obtém a natureza do lançamento.</summary>
+    /// <summary>Obtém a operação (a aba em que o lançamento é registrado).</summary>
+    public OperacaoLancamento Operacao { get; private set; }
+
+    /// <summary>Obtém o efeito do lançamento: saída, entrada ou ponta de transferência.</summary>
     public TipoLancamento Tipo { get; private set; }
+
+    /// <summary>Obtém o número (cheque, depósito...), se houver.</summary>
+    public string? Numero { get; private set; }
 
     /// <summary>Obtém a data do lançamento.</summary>
     public DateOnly Data { get; private set; }
@@ -67,39 +75,45 @@ public sealed class Lancamento : Entidade
     /// <summary>Obtém quanto o lançamento soma ao saldo da conta: negativo na saída, zero se nulo.</summary>
     public decimal EfeitoNoSaldo => this.Situacao == SituacaoLancamento.Nulo ? 0m : (this.EhSaida ? -this.Valor : this.Valor);
 
-    /// <summary>Cria um gasto.</summary>
-    /// <param name="conta">Conta de onde sai o dinheiro.</param>
-    /// <param name="dados">Dados digitados.</param>
+    /// <summary>Cria uma saída ou uma entrada numa das operações do tipo da conta.</summary>
+    /// <param name="conta">Conta do lançamento.</param>
+    /// <param name="operacao">Operação; a transferência tem fábrica própria.</param>
+    /// <param name="dados">Dados digitados, com o número.</param>
     /// <returns>O lançamento criado.</returns>
-    public static Lancamento CriarGasto(Conta conta, DadosLancamento dados)
+    public static Lancamento Criar(Conta conta, OperacaoLancamento operacao, DadosLancamento dados)
     {
-        var lancamento = new Lancamento(conta, TipoLancamento.Gasto, null);
+        conta.GarantirAceitaLancamento();
+        if (!conta.Tipo.Operacoes().Contains(operacao))
+        {
+            throw new RegraNegocioException("Esta operação não existe neste tipo de conta.");
+        }
+
+        var tipo = operacao.Sentido() switch
+        {
+            SentidoLancamento.Saida => TipoLancamento.Gasto,
+            SentidoLancamento.Entrada => TipoLancamento.Recebimento,
+            _ => throw new RegraNegocioException("A transferência envolve duas contas: registre-a na aba Transferência."),
+        };
+        var lancamento = new Lancamento(conta, operacao, tipo, null);
         lancamento.Alterar(conta, dados);
+        lancamento.DefinirNumero(dados.Numero);
         return lancamento;
     }
 
-    /// <summary>Cria um recebimento.</summary>
-    /// <param name="conta">Conta onde entra o dinheiro.</param>
-    /// <param name="dados">Dados digitados.</param>
-    /// <returns>O lançamento criado.</returns>
-    public static Lancamento CriarRecebimento(Conta conta, DadosLancamento dados)
-    {
-        var lancamento = new Lancamento(conta, TipoLancamento.Recebimento, null);
-        lancamento.Alterar(conta, dados);
-        return lancamento;
-    }
-
-    /// <summary>Cria as duas pontas de uma transferência, ligadas pelo mesmo <see cref="TransferenciaId"/>.</summary>
+    /// <summary>
+    /// Cria as duas pontas de uma transferência, ligadas pelo mesmo <see cref="TransferenciaId"/>, sem
+    /// número: ele vai só na ponta da conta em que foi digitado (<see cref="DefinirNumero"/>).
+    /// </summary>
     /// <param name="de">Conta de onde sai o dinheiro.</param>
     /// <param name="para">Conta onde entra o dinheiro.</param>
-    /// <param name="dados">Dados digitados; categoria e subcategoria são ignoradas.</param>
+    /// <param name="dados">Dados digitados; categoria, subcategoria e número são ignorados.</param>
     /// <returns>A ponta de saída e a de entrada.</returns>
     public static (Lancamento Saida, Lancamento Entrada) CriarTransferencia(Conta de, Conta para, DadosLancamento dados)
     {
         GarantirContasDaTransferencia(de, para);
         var transferenciaId = Guid.CreateVersion7();
-        var saida = new Lancamento(de, TipoLancamento.TransferenciaSaida, transferenciaId);
-        var entrada = new Lancamento(para, TipoLancamento.TransferenciaEntrada, transferenciaId);
+        var saida = new Lancamento(de, OperacaoLancamento.Transferencia, TipoLancamento.TransferenciaSaida, transferenciaId);
+        var entrada = new Lancamento(para, OperacaoLancamento.Transferencia, TipoLancamento.TransferenciaEntrada, transferenciaId);
         saida.Alterar(de, dados);
         entrada.Alterar(para, dados);
         return (saida, entrada);
@@ -124,7 +138,10 @@ public sealed class Lancamento : Entidade
         para.GarantirAceitaLancamento();
     }
 
-    /// <summary>Troca os dados digitados, com as validações da criação.</summary>
+    /// <summary>
+    /// Troca os dados digitados, com as validações da criação. O número não muda aqui, porque na
+    /// transferência ele é só de uma das pontas: use <see cref="DefinirNumero"/>.
+    /// </summary>
     /// <param name="conta">Conta do lançamento, para as casas decimais da moeda.</param>
     /// <param name="dados">Dados novos; na transferência, categoria e subcategoria são ignoradas.</param>
     public void Alterar(Conta conta, DadosLancamento dados)
@@ -167,6 +184,19 @@ public sealed class Lancamento : Entidade
         this.Memo = memo;
     }
 
+    /// <summary>Define o número; texto vazio ou só com espaços fica sem número.</summary>
+    /// <param name="numero">Número digitado.</param>
+    public void DefinirNumero(string? numero)
+    {
+        var limpo = numero?.Trim();
+        if (limpo?.Length > NumeroLancamento.TamanhoMaximo)
+        {
+            throw new RegraNegocioException($"O número deve ter no máximo {NumeroLancamento.TamanhoMaximo} caracteres.");
+        }
+
+        this.Numero = string.IsNullOrEmpty(limpo) ? null : limpo;
+    }
+
     /// <summary>Marca a situação do lançamento.</summary>
     /// <param name="situacao">Situação nova.</param>
     public void MarcarComo(SituacaoLancamento situacao)
@@ -179,7 +209,10 @@ public sealed class Lancamento : Entidade
         this.Situacao = situacao;
     }
 
-    /// <summary>Leva o lançamento para outra conta da mesma moeda.</summary>
+    /// <summary>
+    /// Leva o lançamento para outra conta da mesma moeda. Se o tipo do destino não tiver a operação,
+    /// ela passa à principal do mesmo sentido no destino (Cheque vira Gasto na Dinheiro); o número fica.
+    /// </summary>
     /// <param name="atual">Conta onde o lançamento está.</param>
     /// <param name="destino">Conta para onde vai.</param>
     public void MoverPara(Conta atual, Conta destino)
@@ -198,6 +231,10 @@ public sealed class Lancamento : Entidade
         }
 
         this.ContaId = destino.Id;
+        if (!destino.Tipo.Operacoes().Contains(this.Operacao))
+        {
+            this.Operacao = destino.Tipo.OperacaoPrincipal(this.Operacao.Sentido());
+        }
     }
 
     private void GarantirDaConta(Conta conta)

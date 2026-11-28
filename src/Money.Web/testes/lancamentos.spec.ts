@@ -20,7 +20,8 @@ async function abrirConta(janela: Page, nome: string) {
 async function lancar(janela: Page, aba: 'Gasto' | 'Recebimento', favorecido: string, categoria: string, montante: string) {
   await janela.getByRole('tab', { name: aba }).click();
   await janela.getByRole('button', { name: 'Novo', exact: true }).click();
-  await janela.getByLabel('Pagar a').fill(favorecido);
+  // Nas entradas, o favorecido se chama "De".
+  await janela.getByLabel(aba === 'Gasto' ? 'Pagar a' : 'De', { exact: true }).fill(favorecido);
   await janela.getByLabel('Categoria', { exact: true }).fill(categoria);
   await janela.getByLabel('Montante').fill(montante);
   await janela.getByRole('button', { name: 'Inserir' }).click();

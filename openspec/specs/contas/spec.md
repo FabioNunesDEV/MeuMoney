@@ -326,27 +326,30 @@ menu "Contas") SHALL levar à página da conta, que tem:
 - o caminho de volta ao gerenciador.
 
 As visões são Movimentação, Detalhes e Histórico:
-- **Movimentação:** a conta Dinheiro MUST abrir nesta visão; nos demais tipos, ela MUST aparecer
-  desativada, com a dica "Em breve", e a página abre em Detalhes.
+- **Movimentação:** as contas com movimentação (Dinheiro e Corrente) MUST abrir nesta visão; nos
+  demais tipos, ela MUST aparecer desativada, com a dica "Em breve", e a página abre em Detalhes.
 - **Detalhes:** o formulário do cadastro da conta, em todos os tipos. Os campos são editáveis:
   nome, instituição, grupo, número da conta, moeda, saldo inicial (exceto no investimento), saldo
-  mínimo (só Corrente, Poupança e Dinheiro), conta caixa (só no investimento), abreviação,
-  comentário e favorita. O tipo, o saldo atual e a situação (aberta ou encerrada) ficam só para
-  leitura.
+  mínimo (só Corrente e Poupança), conta caixa (só no investimento), abreviação, comentário e
+  favorita. O tipo, o saldo atual e a situação (aberta ou encerrada) ficam só para leitura.
   - Salvar e Desfazer MUST ficar desativados enquanto nada for alterado.
   - Salvar grava as alterações com as regras de "Editar conta" e confirma com um aviso
     passageiro. Recusa MUST aparecer dentro do formulário, que mantém os dados digitados.
   - Desfazer volta os campos aos valores gravados.
   - Alteração não salva é descartada ao trocar de visão ou de conta.
-- **Histórico:** na conta Dinheiro, o gráfico do saldo no tempo; nos demais tipos, MUST aparecer
-  desativado, com a dica "Em breve".
+- **Histórico:** nas contas com movimentação, o gráfico do saldo no tempo; nos demais tipos, MUST
+  aparecer desativado, com a dica "Em breve".
 
 #### Scenario: Abrir a conta
 - **WHEN** o usuário dá duplo clique numa conta Dinheiro do gerenciador
 - **THEN** a página da conta abre na Movimentação, com o saldo dela no rodapé
 
+#### Scenario: Abrir a conta Corrente
+- **WHEN** o usuário dá duplo clique numa conta Corrente do gerenciador
+- **THEN** a página abre na Movimentação, com o Histórico disponível
+
 #### Scenario: Abrir conta de outro tipo
-- **WHEN** o usuário dá duplo clique numa conta Corrente
+- **WHEN** o usuário dá duplo clique numa conta Poupança
 - **THEN** a página abre em Detalhes, com a Movimentação e o Histórico desativados e a dica "Em breve"
 
 #### Scenario: Ir para outra conta pelo menu Contas

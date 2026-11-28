@@ -73,9 +73,10 @@ public sealed class LancamentosPersistenciaTestes : IAsyncLifetime, IDisposable
     public async Task Gravar_GastoETransferencia_LeIgual()
     {
         var subcategoria = new Subcategoria(this.categoria.Id, "Pão");
-        var gasto = Lancamento.CriarGasto(this.carteira, this.Dados(12.5m, subcategoria.Id, "café"));
+        var gasto = Lancamento.Criar(this.carteira, OperacaoLancamento.Gasto, this.Dados(12.5m, subcategoria.Id, "café"));
         gasto.MarcarComo(SituacaoLancamento.Compensado);
         var (saida, entrada) = Lancamento.CriarTransferencia(this.carteira, this.cofre, this.Dados(40m));
+        saida.DefinirNumero("T1");
 
         await this.ExecutarAsync(async s =>
         {
@@ -93,6 +94,8 @@ public sealed class LancamentosPersistenciaTestes : IAsyncLifetime, IDisposable
             var lido = await lancamentos.ObterPorIdAsync(gasto.Id, CancellationToken.None);
             Assert.NotNull(lido);
             Assert.Equal(TipoLancamento.Gasto, lido.Tipo);
+            Assert.Equal(OperacaoLancamento.Gasto, lido.Operacao);
+            Assert.Null(lido.Numero);
             Assert.Equal(Dia, lido.Data);
             Assert.Equal(12.5m, lido.Valor);
             Assert.Equal(this.favorecido.Id, lido.FavorecidoId);
@@ -103,7 +106,9 @@ public sealed class LancamentosPersistenciaTestes : IAsyncLifetime, IDisposable
 
             var pontas = await lancamentos.ListarDaTransferenciaAsync(saida.TransferenciaId!.Value, CancellationToken.None);
             Assert.Equal(2, pontas.Count);
-            Assert.Contains(pontas, p => p.ContaId == this.cofre.Id && p.Tipo == TipoLancamento.TransferenciaEntrada);
+            Assert.Contains(pontas, p => p.ContaId == this.cofre.Id && p.Tipo == TipoLancamento.TransferenciaEntrada && p.Numero is null);
+            Assert.Contains(pontas, p => p.ContaId == this.carteira.Id && p.Numero == "T1");
+            Assert.All(pontas, p => Assert.Equal(OperacaoLancamento.Transferencia, p.Operacao));
         });
     }
 
@@ -115,10 +120,10 @@ public sealed class LancamentosPersistenciaTestes : IAsyncLifetime, IDisposable
     [Fact]
     public async Task ListarDaContaAsync_OrdenaPorDataEId()
     {
-        var mesmoDia1 = Lancamento.CriarGasto(this.carteira, this.Dados(2m));
-        var mesmoDia2 = Lancamento.CriarGasto(this.carteira, this.Dados(3m));
-        var anterior = Lancamento.CriarGasto(this.carteira, this.Dados(1m) with { Data = Dia.AddDays(-1) });
-        var deOutraConta = Lancamento.CriarGasto(this.cofre, this.Dados(9m));
+        var mesmoDia1 = Lancamento.Criar(this.carteira, OperacaoLancamento.Gasto, this.Dados(2m));
+        var mesmoDia2 = Lancamento.Criar(this.carteira, OperacaoLancamento.Gasto, this.Dados(3m));
+        var anterior = Lancamento.Criar(this.carteira, OperacaoLancamento.Gasto, this.Dados(1m) with { Data = Dia.AddDays(-1) });
+        var deOutraConta = Lancamento.Criar(this.cofre, OperacaoLancamento.Gasto, this.Dados(9m));
         var esperado = new[] { mesmoDia2, anterior, mesmoDia1 }.OrderBy(l => l.Data).ThenBy(l => l.Id).Select(l => l.Id);
 
         await this.GravarAsync(mesmoDia2, anterior, deOutraConta, mesmoDia1);
@@ -137,9 +142,9 @@ public sealed class LancamentosPersistenciaTestes : IAsyncLifetime, IDisposable
     [Fact]
     public async Task SomarEfeitosPorContaAsync_IgnoraNulos()
     {
-        var recebimento = Lancamento.CriarRecebimento(this.carteira, this.Dados(50m));
-        var gasto = Lancamento.CriarGasto(this.carteira, this.Dados(30m));
-        var anulado = Lancamento.CriarGasto(this.carteira, this.Dados(20m));
+        var recebimento = Lancamento.Criar(this.carteira, OperacaoLancamento.Recebimento, this.Dados(50m));
+        var gasto = Lancamento.Criar(this.carteira, OperacaoLancamento.Gasto, this.Dados(30m));
+        var anulado = Lancamento.Criar(this.carteira, OperacaoLancamento.Gasto, this.Dados(20m));
         anulado.MarcarComo(SituacaoLancamento.Nulo);
         var (saida, entrada) = Lancamento.CriarTransferencia(this.carteira, this.cofre, this.Dados(5m));
 
