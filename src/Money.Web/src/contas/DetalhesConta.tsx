@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import type { Conta } from '../api';
 import { SeloTipo } from '../comum/tiposConta';
-import { AvisoErro, Botao, Secao, ValorSaldo } from '../comum/ui';
+import { AvisoErro, Botao, LimiteDisponivel, Secao, ValorSaldo } from '../comum/ui';
 import { CamposComplementares, CamposInstituicao, CamposNome, CamposSaldo } from './CamposConta';
 import { useFormularioConta } from './useFormularioConta';
 
@@ -64,6 +64,9 @@ export function DetalhesConta(props: {
             {conta.nomeTipo} · {conta.encerrada ? 'Encerrada' : 'Aberta'}
           </p>
           <ValorSaldo valor={conta.saldo} moeda={conta.moeda} className="text-2xl" />
+          <div className="flex flex-wrap gap-x-4">
+            <LimiteDisponivel saldoMinimo={conta.saldoMinimo} disponivel={conta.disponivel} moeda={conta.moeda} />
+          </div>
         </div>
       </div>
 

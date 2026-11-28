@@ -49,4 +49,7 @@ public sealed record ContaDto(
 {
     /// <summary>Obtém um valor que indica se a conta tem Movimentação e Histórico.</summary>
     public bool TemMovimentacao => this.Tipo.TemMovimentacao();
+
+    /// <summary>Obtém quanto ainda se pode gastar até o saldo mínimo (saldo menos mínimo); vazio sem saldo mínimo.</summary>
+    public decimal? Disponivel => this.SaldoMinimo is decimal minimo ? this.Saldo - minimo : null;
 }

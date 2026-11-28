@@ -1,7 +1,7 @@
 import { ArrowLeft, ClipboardList, History, ListOrdered, Wallet } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { api, type Conta } from '../api';
-import { type AcaoMenu, BlocoPainel, Botao, MenuBotao, Pagina, Tarefa, ValorSaldo } from '../comum/ui';
+import { type AcaoMenu, BlocoPainel, Botao, LimiteDisponivel, MenuBotao, Pagina, Tarefa, ValorSaldo } from '../comum/ui';
 import { useDados } from '../comum/useDados';
 import { Movimentacao } from '../lancamentos/Movimentacao';
 import { acoesDaConta } from './acoes';
@@ -138,6 +138,7 @@ export function ContaPagina({ id, voltar, abrirConta }: { id: string; voltar: ()
               <span className="font-semibold">Saldo final:</span>
               <ValorSaldo valor={saldos.final} moeda={conta.moeda} />
             </span>
+            <LimiteDisponivel saldoMinimo={conta.saldoMinimo} disponivel={conta.disponivel} moeda={conta.moeda} />
           </>
         ) : (
           <span className="flex items-center gap-2">

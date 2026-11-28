@@ -81,6 +81,11 @@ public sealed class Conta : EntidadeNomeada
     public decimal? SaldoMinimo { get; private set; }
 
     /// <summary>
+    /// Obtém o saldo abaixo do qual um lançamento pede confirmação: o saldo mínimo, quando informado, ou zero.
+    /// </summary>
+    public decimal ReferenciaSaldo => this.SaldoMinimo ?? 0m;
+
+    /// <summary>
     /// Define moeda e saldo inicial juntos, para que o saldo seja validado nas casas da nova moeda.
     /// Investimento com caixa vinculada não troca de moeda.
     /// </summary>

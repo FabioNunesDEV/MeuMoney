@@ -227,8 +227,9 @@ public class LancamentoServicoTestes
         var resultado = await this.Servico.CriarAsync(Gasto(this.carteira.Id, 130m), CancellationToken.None);
 
         Assert.False(resultado.Gravado);
-        var negativo = Assert.Single(resultado.SaldosNegativos);
+        var negativo = Assert.Single(resultado.Avisos);
         Assert.Equal(("Carteira", -30m, "BRL"), (negativo.NomeConta, negativo.SaldoFinal, negativo.Moeda.Codigo));
+        Assert.Null(negativo.SaldoMinimo);
         Assert.Empty(this.lancamentos.Itens);
         Assert.Equal(0, this.unidade.Gravacoes);
     }
@@ -256,7 +257,42 @@ public class LancamentoServicoTestes
 
         Assert.True(recebimento.Gravado);
         Assert.False(transferencia.Gravado);
-        Assert.Equal("Cofre", Assert.Single(transferencia.SaldosNegativos).NomeConta);
+        Assert.Equal("Cofre", Assert.Single(transferencia.Avisos).NomeConta);
+    }
+
+    /// <summary>Com saldo mínimo, ficar negativo dentro do limite não pede confirmação; passar dele pede, com o mínimo no aviso.</summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task CriarAsync_ComLimite_AvisaSoAlemDoMinimo()
+    {
+        var especial = new Conta(TipoConta.Corrente, "Especial", "BRL", 100m);
+        especial.DefinirSaldoMinimo(-1000m);
+        this.contas.Adicionar(especial);
+
+        var dentro = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Cheque, especial.Id, 500m) with { ConfirmarSaldoNegativo = false }, CancellationToken.None);
+        var alem = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Retirada, especial.Id, 800m) with { ConfirmarSaldoNegativo = false }, CancellationToken.None);
+        var entrada = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Deposito, especial.Id, 1m) with { ConfirmarSaldoNegativo = false }, CancellationToken.None);
+
+        Assert.True(dentro.Gravado);
+        Assert.False(alem.Gravado);
+        var aviso = Assert.Single(alem.Avisos);
+        Assert.Equal((-1200m, -1000m), (aviso.SaldoFinal, aviso.SaldoMinimo));
+        Assert.True(entrada.Gravado);
+    }
+
+    /// <summary>Saldo mínimo positivo pede confirmação mesmo com o saldo ainda positivo.</summary>
+    /// <returns>Tarefa do teste.</returns>
+    [Fact]
+    public async Task CriarAsync_MinimoPositivo_AvisaAcimaDeZero()
+    {
+        var reserva = new Conta(TipoConta.Corrente, "Reserva", "BRL", 600m);
+        reserva.DefinirSaldoMinimo(500m);
+        this.contas.Adicionar(reserva);
+
+        var resultado = await this.Servico.CriarAsync(Lancar(OperacaoLancamento.Retirada, reserva.Id, 200m) with { ConfirmarSaldoNegativo = false }, CancellationToken.None);
+
+        Assert.False(resultado.Gravado);
+        Assert.Equal((400m, 500m), (Assert.Single(resultado.Avisos).SaldoFinal, Assert.Single(resultado.Avisos).SaldoMinimo));
     }
 
     /// <summary>Alteração que aumenta o gasto além do saldo pede confirmação, sem gravar.</summary>
@@ -270,7 +306,7 @@ public class LancamentoServicoTestes
         var resultado = await this.Servico.AlterarAsync(this.lancamentos.Itens[0].Id, Gasto(this.carteira.Id, 120m), CancellationToken.None);
 
         Assert.False(resultado.Gravado);
-        Assert.Equal(-20m, Assert.Single(resultado.SaldosNegativos).SaldoFinal);
+        Assert.Equal(-20m, Assert.Single(resultado.Avisos).SaldoFinal);
         Assert.Equal(gravacoes, this.unidade.Gravacoes);
     }
 

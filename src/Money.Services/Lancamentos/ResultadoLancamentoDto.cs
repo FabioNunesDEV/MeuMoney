@@ -6,8 +6,8 @@ namespace Money.Services.Lancamentos;
 
 /// <summary>
 /// Resultado de incluir ou alterar: gravado, ou à espera de confirmação porque alguma conta ficaria
-/// negativa.
+/// abaixo da referência (o saldo mínimo, ou zero).
 /// </summary>
 /// <param name="Gravado">Indica se o lançamento foi gravado.</param>
-/// <param name="SaldosNegativos">Contas que ficariam negativas; vazia quando gravado.</param>
-public sealed record ResultadoLancamentoDto(bool Gravado, IReadOnlyList<SaldoNegativoDto> SaldosNegativos);
+/// <param name="Avisos">Contas que ficariam abaixo da referência; vazia quando gravado.</param>
+public sealed record ResultadoLancamentoDto(bool Gravado, IReadOnlyList<AvisoSaldoDto> Avisos);

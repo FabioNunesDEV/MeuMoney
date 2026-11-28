@@ -18,7 +18,7 @@ namespace Money.Services.Lancamentos;
 /// <param name="Memo">Observação opcional.</param>
 /// <param name="Numero">Número opcional; na transferência, fica só na ponta da conta da página.</param>
 /// <param name="ContaPaginaId">Conta da página em que o lançamento foi digitado.</param>
-/// <param name="ConfirmarSaldoNegativo">Grava mesmo que uma conta fique com saldo negativo.</param>
+/// <param name="ConfirmarSaldoNegativo">Grava mesmo que uma conta fique abaixo do saldo mínimo (ou de zero).</param>
 public sealed record SalvarLancamentoDto(
     OperacaoLancamento Operacao,
     Guid ContaId,

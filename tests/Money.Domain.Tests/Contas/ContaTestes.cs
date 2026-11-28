@@ -272,6 +272,18 @@ public class ContaTestes
         Assert.Equal(-500m, conta.SaldoMinimo);
     }
 
+    /// <summary>A referência do aviso de saldo é zero sem saldo mínimo e o próprio mínimo quando informado.</summary>
+    [Fact]
+    public void ReferenciaSaldo_ComESemSaldoMinimo_DevolveMinimoOuZero()
+    {
+        var conta = new Conta(TipoConta.Corrente, "Banco", "BRL", 0m);
+        Assert.Equal(0m, conta.ReferenciaSaldo);
+
+        conta.DefinirSaldoMinimo(-1000m);
+
+        Assert.Equal(-1000m, conta.ReferenciaSaldo);
+    }
+
     /// <summary>Tipo sem saldo mínimo (cartão e dinheiro, entre outros) recusa valor, mas aceita nulo.</summary>
     /// <param name="tipo">Tipo sem saldo mínimo.</param>
     [Theory]

@@ -2,11 +2,11 @@ import type { Page } from '@playwright/test';
 import { enderecoDoAplicativo, expect, test } from './janela';
 
 // As contas nascem pela API: o assunto aqui é a Movimentação da Corrente.
-async function criarConta(janela: Page, tipo: 'Corrente' | 'Dinheiro', nome: string, saldo: number) {
+async function criarConta(janela: Page, tipo: 'Corrente' | 'Dinheiro', nome: string, saldo: number, extra: object = {}) {
   const resposta = await fetch(`${enderecoDoAplicativo(janela)}/api/contas`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tipo, nome, saldoInformado: saldo }),
+    body: JSON.stringify({ tipo, nome, saldoInformado: saldo, ...extra }),
   });
   expect(resposta.ok).toBe(true);
 }
@@ -113,6 +113,43 @@ test('transferência para a carteira e cheque pré-datado separado pela linha de
   await expect(naCarteira.nth(1)).toContainText('De: Banco');
   await expect(naCarteira.nth(1)).not.toContainText('T1');
   await expect(rodape(janela)).toContainText('Saldo final:R$ 200,00');
+});
+
+test('limite da Corrente: dentro dele grava sem aviso, além dele pede confirmação; limite e disponível nas telas', async ({ janela }) => {
+  await criarConta(janela, 'Corrente', 'Banco', 100, { saldoMinimo: -1000, favorita: true });
+  await abrirConta(janela, 'Banco');
+  await expect(rodape(janela)).toContainText('LimiteR$ 1.000,00');
+  await expect(rodape(janela)).toContainText('DisponívelR$ 1.100,00');
+
+  async function lancar(aba: 'Cheque' | 'Retirada', montante: string) {
+    await janela.getByRole('tab', { name: aba }).click();
+    await novo(janela).click();
+    await janela.getByLabel('Pagar a', { exact: true }).fill('Mercado');
+    await janela.getByLabel('Categoria', { exact: true }).fill('Alimentação');
+    await janela.getByLabel('Montante').fill(montante);
+    await janela.getByRole('button', { name: 'Inserir' }).click();
+  }
+
+  // Negativo dentro do limite: grava direto.
+  await lancar('Cheque', '500,00');
+  await expect(novo(janela)).toBeEnabled();
+  await expect(rodape(janela)).toContainText('DisponívelR$ 600,00');
+
+  // Além do limite: pede confirmação, com o mínimo no texto.
+  await lancar('Retirada', '800,00');
+  const aviso = janela.getByRole('alertdialog', { name: 'Saldo abaixo do mínimo' });
+  await expect(aviso).toContainText('"Banco" ficará em (R$ 1.200,00), abaixo do mínimo de (R$ 1.000,00)');
+  await aviso.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(rodape(janela)).toContainText('Disponível(R$ 200,00)');
+
+  await janela.getByRole('button', { name: 'Detalhes', exact: true }).click();
+  await expect(janela.getByRole('main')).toContainText('LimiteR$ 1.000,00');
+  await expect(janela.getByRole('main')).toContainText('Disponível(R$ 200,00)');
+
+  await janela.getByRole('navigation', { name: 'Módulos' }).getByRole('button', { name: 'Início', exact: true }).click();
+  const favorita = janela.getByRole('main').getByRole('button').filter({ hasText: 'Banco' });
+  await expect(favorita).toContainText('LimiteR$ 1.000,00');
+  await expect(favorita).toContainText('Disponível(R$ 200,00)');
 });
 
 test('cheque movido para a carteira vira gasto e não perde o número ao ser editado', async ({ janela }) => {

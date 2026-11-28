@@ -7,7 +7,7 @@ import {
   type Lancamento,
   type OpcoesLancamento,
   type OperacaoLancamento,
-  type SaldoNegativo,
+  type AvisoSaldo,
   type SalvarLancamento,
 } from '../api';
 import { hojeIso, lerValor, valorParaTexto } from '../comum/formato';
@@ -46,7 +46,7 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
   const [para, setPara] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
-  const [saldosNegativos, setSaldosNegativos] = useState<SaldoNegativo[] | null>(null);
+  const [avisos, setAvisos] = useState<AvisoSaldo[] | null>(null);
 
   const editavel = modo === 'novo' || modo === 'edicao';
   const outraConta = opcoes?.contas.find((c) => c.id !== conta.id)?.id ?? '';
@@ -124,7 +124,7 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
     }
 
     setErro(null);
-    setSaldosNegativos(null);
+    setAvisos(null);
   }
 
   /** Troca de aba: livre fora da alteração; num lançamento novo, mantém o que já foi digitado. */
@@ -171,7 +171,7 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
 
   /**
    * Valida o formato e grava. Lançamento novo todo em branco não grava nada e volta ao início. Se uma
-   * conta for ficar negativa, guarda a lista em `saldosNegativos` para o pop-up de confirmação.
+   * conta for ficar abaixo do saldo mínimo (ou de zero), guarda a lista em `avisos` para o pop-up de confirmação.
    */
   async function inserir(confirmarSaldoNegativo = false) {
     if (!editavel || salvando) {
@@ -224,17 +224,17 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
       const resultado =
         modo === 'edicao' && escolhido ? await api.alterarLancamento(escolhido.id, dados) : await api.criarLancamento(dados);
       if (!resultado.gravado) {
-        setSaldosNegativos(resultado.saldosNegativos);
+        setAvisos(resultado.avisos);
         return;
       }
 
       toast.success(modo === 'edicao' ? 'Lançamento alterado.' : 'Lançamento inserido.');
-      setSaldosNegativos(null);
+      setAvisos(null);
       setEscolhido(null);
       setModo('vazio');
       await aoGravar();
     } catch (falha) {
-      setSaldosNegativos(null);
+      setAvisos(null);
       if (!(falha instanceof ErroRegra)) {
         throw falha;
       }
@@ -282,7 +282,7 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
     setPara,
     erro,
     salvando,
-    saldosNegativos,
+    avisos,
     novo,
     escolher,
     editar,
@@ -290,7 +290,7 @@ export function useFormularioLancamento(conta: Conta, opcoes: OpcoesLancamento |
     trocarAba,
     inserir,
     esquecer,
-    descartarConfirmacao: () => setSaldosNegativos(null),
+    descartarConfirmacao: () => setAvisos(null),
   };
 }
 

@@ -177,7 +177,7 @@ public sealed class LancamentoServico(
 
     /// <summary>
     /// Inclui uma saída, uma entrada ou uma transferência. Na transferência, o número fica só na ponta da
-    /// conta da página. Se alguma conta ficar negativa e não houver confirmação, nada é gravado e o
+    /// conta da página. Se alguma conta ficar abaixo do saldo mínimo (ou de zero) e não houver confirmação, nada é gravado e o
     /// resultado traz as contas.
     /// </summary>
     /// <param name="dados">Dados do formulário.</param>
@@ -203,10 +203,10 @@ public sealed class LancamentoServico(
         }
 
         var variacoes = novos.Select(n => (n.Conta, Variacao: n.Lancamento.EfeitoNoSaldo));
-        var negativos = VerificarSaldos(variacoes, somas);
-        if (negativos.Count > 0 && !dados.ConfirmarSaldoNegativo)
+        var avisos = VerificarSaldos(variacoes, somas);
+        if (avisos.Count > 0 && !dados.ConfirmarSaldoNegativo)
         {
-            return new ResultadoLancamentoDto(false, negativos);
+            return new ResultadoLancamentoDto(false, avisos);
         }
 
         foreach (var (_, lancamento) in novos)
@@ -220,7 +220,7 @@ public sealed class LancamentoServico(
 
     /// <summary>
     /// Altera um lançamento; na transferência, as duas pontas, e o número só na ponta escolhida (a da
-    /// página). Se alguma conta ficar negativa e não houver confirmação, nada é gravado e o resultado
+    /// página). Se alguma conta ficar abaixo do saldo mínimo (ou de zero) e não houver confirmação, nada é gravado e o resultado
     /// traz as contas.
     /// </summary>
     /// <param name="id">Id do lançamento (qualquer ponta, na transferência).</param>
@@ -274,11 +274,11 @@ public sealed class LancamentoServico(
         var variacoes = todasAsContas.Select(c => (
             Conta: c,
             Variacao: pontas.Where(p => p.ContaId == c.Id).Sum(p => p.EfeitoNoSaldo) - antes.Where(a => a.ContaId == c.Id).Sum(a => a.Efeito)));
-        var negativos = VerificarSaldos(variacoes, somas);
-        if (negativos.Count > 0 && !dados.ConfirmarSaldoNegativo)
+        var avisos = VerificarSaldos(variacoes, somas);
+        if (avisos.Count > 0 && !dados.ConfirmarSaldoNegativo)
         {
             // Sem gravar, as alterações feitas em memória morrem com o escopo da requisição.
-            return new ResultadoLancamentoDto(false, negativos);
+            return new ResultadoLancamentoDto(false, avisos);
         }
 
         await unidadeDeTrabalho.SalvarAlteracoesAsync(cancellationToken);
@@ -355,13 +355,13 @@ public sealed class LancamentoServico(
     }
 
     /// <summary>
-    /// Lista as contas que terminariam com saldo negativo depois de somar a variação, contando só as
-    /// que perdem dinheiro: receber numa conta já negativa não pede confirmação.
+    /// Lista as contas que terminariam abaixo da referência (o saldo mínimo, ou zero) depois de somar a
+    /// variação, contando só as que perdem dinheiro: receber numa conta já abaixo não pede confirmação.
     /// </summary>
     /// <param name="variacoes">Quanto cada conta ganha ou perde com a gravação.</param>
     /// <param name="somas">Soma atual dos lançamentos de cada conta, lida antes das alterações.</param>
-    /// <returns>As contas que ficariam negativas.</returns>
-    private static List<SaldoNegativoDto> VerificarSaldos(
+    /// <returns>Os avisos das contas que ficariam abaixo da referência.</returns>
+    private static List<AvisoSaldoDto> VerificarSaldos(
         IEnumerable<(Conta Conta, decimal Variacao)> variacoes,
         IReadOnlyDictionary<Guid, decimal> somas)
     {
@@ -370,8 +370,13 @@ public sealed class LancamentoServico(
             .Select(g => (Conta: g.First().Conta, Variacao: g.Sum(v => v.Variacao)))
             .Where(v => v.Variacao < 0)
             .Select(v => (v.Conta, Final: v.Conta.SaldoInicial + somas.GetValueOrDefault(v.Conta.Id) + v.Variacao))
-            .Where(v => v.Final < 0)
-            .Select(v => new SaldoNegativoDto(v.Conta.Id, v.Conta.Nome, v.Final, ContaServico.ParaDto(CatalogoMoedas.Obter(v.Conta.CodigoMoeda))))
+            .Where(v => v.Final < v.Conta.ReferenciaSaldo)
+            .Select(v => new AvisoSaldoDto(
+                v.Conta.Id,
+                v.Conta.Nome,
+                v.Final,
+                v.Conta.SaldoMinimo,
+                ContaServico.ParaDto(CatalogoMoedas.Obter(v.Conta.CodigoMoeda))))
             .ToList();
     }
 
